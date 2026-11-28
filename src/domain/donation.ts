@@ -8,4 +8,5 @@ export function safeDonationUrl(raw: string | undefined): string {
   }
 }
 
-export const DONATION_URL = safeDonationUrl(import.meta.env.VITE_DONATION_URL as string | undefined);
+// Default lives in code because the Vercel production build had no VITE_DONATION_URL and silently hid the link; set it to '' to hide.
+export const DONATION_URL = safeDonationUrl((import.meta.env.VITE_DONATION_URL as string | undefined) ?? 'https://ko-fi.com/frogtype');
