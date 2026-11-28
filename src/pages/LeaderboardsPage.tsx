@@ -81,7 +81,7 @@ export default function LeaderboardsPage() {
                       {rows.map((r) => (
                         <tr key={`${r.rank}-${r.username}`} className={r.username === auth.profile?.username ? 'text-brand' : ''}>
                           <td className="py-2 pr-4 text-sub">{r.rank}</td>
-                          <td className="py-2 pr-4"><Link to={`/u/${r.username}`} className="hover:underline">{r.username}</Link></td>
+                          <td className="py-2 pr-4">{r.seeded ? r.username : <Link to={`/u/${r.username}`} className="hover:underline">{r.username}</Link>}</td>
                           <td className="py-2 pr-4">{Number(r.wpm).toFixed(1)}</td>
                           <td className="py-2 pr-4">{Number(r.accuracy).toFixed(1)}%</td>
                           <td className="py-2 pr-4 text-sub">{r.mode} {r.mode2}</td>

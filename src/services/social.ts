@@ -2,6 +2,7 @@ import { chooseSessionPersistence, errorMessage, requireClient, setRememberSessi
 import { pushToast } from '../state/toasts';
 import { BIO_MAX, isAvatar, normalizeBio, type AvatarKey } from '../domain/avatars';
 import { expectSignOut } from '../state/signOutIntent';
+import { withSeededRows } from '../data/seededLeaderboard';
 
 export interface LeaderboardRow {
   rank: number;
@@ -12,12 +13,15 @@ export interface LeaderboardRow {
   mode2: number;
   duration_ms: number;
   created_at: string;
+  /** demo entry from data/seededLeaderboard.ts, not a real account */
+  seeded?: true;
 }
 
 export async function getLeaderboard(scope: 'global' | 'friends', mode: 'time' | 'words', mode2: number): Promise<LeaderboardRow[]> {
   const { data, error } = await requireClient().rpc('get_leaderboard', { p_scope: scope, p_mode: mode, p_mode2: mode2, p_limit: 50 });
   if (error) throw error;
-  return (data ?? []) as LeaderboardRow[];
+  const rows = (data ?? []) as LeaderboardRow[];
+  return scope === 'global' ? withSeededRows(rows, mode, mode2) : rows;
 }
 
 export interface Friend {
@@ -130,6 +134,10 @@ export function passwordProblem(password: string): string | null {
   return null;
 }
 
+/** GoTrue's CAPTCHA field, left out entirely when CAPTCHA is off so requests stay exactly as before. */
+const captcha = (token?: string) => (token ? { captchaToken: token } : {});
+const captchaOptions = (token?: string) => (token ? { options: captcha(token) } : {});
+
 /** Turns auth errors into messages that never reveal whether an email has an account. */
 function authError(e: { message?: string; code?: string; status?: number }): Error {
   if (e.status === 429 || /rate limit|too many/i.test(e.message ?? '')) return new Error('Too many attempts. Please wait a few minutes and try again.');
@@ -137,7 +145,7 @@ function authError(e: { message?: string; code?: string; status?: number }): Err
   return new Error(e.message ?? 'Something went wrong. Please try again.');
 }
 
-export async function signUp(email: string, password: string, username: string) {
+export async function signUp(email: string, password: string, username: string, captchaToken?: string) {
   if (!USERNAME_RE.test(username)) throw new Error('Username must be 3–20 letters, numbers or underscores.');
   const bad = passwordProblem(password);
   if (bad) throw new Error(bad);
@@ -145,7 +153,7 @@ export async function signUp(email: string, password: string, username: string) 
     email: email.trim(),
     password,
     // Privacy is not chosen at sign-up: new accounts start public and on leaderboards (column defaults), changeable in Settings.
-    options: { data: { username }, emailRedirectTo: `${window.location.origin}/profile` },
+    options: { data: { username }, emailRedirectTo: `${window.location.origin}/profile`, ...captcha(captchaToken) },
   });
   // Same answer as a fresh sign-up, so the form never confirms that an email is registered (see SECURITY-AUDIT residual N-6).
   if (error?.code === 'user_already_exists') return { needsConfirmation: true };
@@ -171,18 +179,19 @@ export const SIGN_IN_FAILED = 'Incorrect email, username or password.';
  * email by email_for_sign_in, which answers only when the password matches. `remember: false` keeps the session in
  * this tab only (sessionStorage), for shared computers.
  */
-export async function signIn(login: string, password: string, remember = true) {
+export async function signIn(login: string, password: string, remember = true, captchaToken?: string) {
   let email = login.trim();
   if (!email.includes('@')) {
     const { data, error } = await requireClient().rpc('email_for_sign_in', { p_username: email, p_password: password });
-    if (error) throw /rate limited/i.test(error.message) ? new Error('Too many attempts. Please wait a few minutes and try again.') : error;
+    // the server pauses username checks for everyone under heavy load; email sign-in goes through GoTrue instead
+    if (error) throw /rate limited/i.test(error.message) ? new Error('Too many attempts. Sign in with your email address instead, or wait a few minutes and try again.') : error;
     if (typeof data !== 'string' || !data) throw new Error(SIGN_IN_FAILED);
     email = data;
   }
   chooseSessionPersistence(remember); // applies only to the session this attempt creates, in this tab
   let error;
   try {
-    ({ error } = await requireClient().auth.signInWithPassword({ email, password }));
+    ({ error } = await requireClient().auth.signInWithPassword({ email, password, ...captchaOptions(captchaToken) }));
   } finally {
     chooseSessionPersistence(null);
   }
@@ -216,40 +225,40 @@ export async function signOut() {
  * 429 only for addresses with an unconfirmed account, so reporting it would reveal which addresses signed up. The
  * button's own cooldown paces honest users; GoTrue's per-address and hourly limits still apply server-side.
  */
-export async function resendConfirmation(email: string) {
-  await requireClient().auth.resend({ type: 'signup', email: email.trim(), options: { emailRedirectTo: `${window.location.origin}/profile` } });
+export async function resendConfirmation(email: string, captchaToken?: string) {
+  await requireClient().auth.resend({ type: 'signup', email: email.trim(), options: { emailRedirectTo: `${window.location.origin}/profile`, ...captcha(captchaToken) } });
 }
 
 /** Proves the person at the keyboard knows the current password before a sensitive change. */
-async function reauthenticate(email: string, password: string) {
-  const { error } = await requireClient().auth.signInWithPassword({ email, password });
+async function reauthenticate(email: string, password: string, captchaToken?: string) {
+  const { error } = await requireClient().auth.signInWithPassword({ email, password, ...captchaOptions(captchaToken) });
   if (error) throw error.status === 429 ? authError(error) : new Error('Current password is incorrect.');
 }
 
 /** Both the old and the new address must click their link (double_confirm_changes); nothing changes until then. */
-export async function changeEmail(currentEmail: string, password: string, newEmail: string) {
+export async function changeEmail(currentEmail: string, password: string, newEmail: string, captchaToken?: string) {
   const next = newEmail.trim();
   if (!EMAIL_RE.test(next)) throw new Error('Enter a valid email address.');
   if (next.toLowerCase() === currentEmail.toLowerCase()) throw new Error('That is already your email address.');
-  await reauthenticate(currentEmail, password);
+  await reauthenticate(currentEmail, password, captchaToken);
   const { error } = await requireClient().auth.updateUser({ email: next }, { emailRedirectTo: `${window.location.origin}/settings` });
   if (error) throw authError(error);
 }
 
 /** Re-checks the current password, sets the new one, then signs out every other session. */
-export async function changePassword(email: string, current: string, next: string) {
+export async function changePassword(email: string, current: string, next: string, captchaToken?: string) {
   const bad = passwordProblem(next);
   if (bad) throw new Error(bad);
   if (next === current) throw new Error('Choose a password different from your current one.');
-  await reauthenticate(email, current);
+  await reauthenticate(email, current, captchaToken);
   await updatePassword(next);
 }
 
 export const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 /** FT-04: the link lands on /reset-password, which asks for the new password. Same message whether or not the email exists. */
-export async function resetPassword(email: string) {
-  const { error } = await requireClient().auth.resetPasswordForEmail(email.trim(), { redirectTo: `${window.location.origin}/reset-password` });
+export async function resetPassword(email: string, captchaToken?: string) {
+  const { error } = await requireClient().auth.resetPasswordForEmail(email.trim(), { redirectTo: `${window.location.origin}/reset-password`, ...captcha(captchaToken) });
   if (error && (error.status === 429 || /rate limit/i.test(error.message))) throw authError(error);
   // other errors are swallowed on purpose: reporting them would reveal which emails have accounts
 }
@@ -265,9 +274,9 @@ export async function updatePassword(password: string) {
 }
 
 /** FT-10: re-authenticate with the password, then delete the account server-side (cascades every user row). */
-export async function deleteAccount(email: string, password: string, confirmUsername: string) {
+export async function deleteAccount(email: string, password: string, confirmUsername: string, captchaToken?: string) {
   const c = requireClient();
-  const { error: authErr } = await c.auth.signInWithPassword({ email, password });
+  const { error: authErr } = await c.auth.signInWithPassword({ email, password, ...captchaOptions(captchaToken) });
   if (authErr) throw new Error('Password is incorrect.');
   const { error } = await c.rpc('delete_my_account', { p_confirm: confirmUsername });
   if (error) throw error;

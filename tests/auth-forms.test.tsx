@@ -48,7 +48,7 @@ describe('SignUpForm', () => {
 
     const sent = await screen.findByTestId('signup-sent');
     expect(sent).toHaveTextContent('new@frog.test');
-    expect(signUp).toHaveBeenCalledWith('new@frog.test', GOOD_PW, 'new_frog');
+    expect(signUp).toHaveBeenCalledWith('new@frog.test', GOOD_PW, 'new_frog', undefined); // no CAPTCHA token: CAPTCHA is off in tests
     const resend = screen.getByRole('button', { name: /Resend email in \d+s/ });
     expect(resend).toBeDisabled();
   });
@@ -127,7 +127,7 @@ describe('SignInForm', () => {
     const user = renderForm(<SignInForm />);
     expect(screen.getByRole('checkbox', { name: 'Keep me signed in' })).toBeChecked();
     await submit(user);
-    expect(signIn).toHaveBeenCalledWith('me@frog.test', GOOD_PW, true);
+    expect(signIn).toHaveBeenCalledWith('me@frog.test', GOOD_PW, true, undefined);
   });
 
   it('passes remember=false when "Keep me signed in" is unchecked', async () => {
@@ -135,7 +135,7 @@ describe('SignInForm', () => {
     await user.click(screen.getByRole('checkbox', { name: 'Keep me signed in' }));
     expect(screen.getByText(/signed out when you close this tab/)).toBeInTheDocument();
     await submit(user);
-    expect(signIn).toHaveBeenCalledWith('me@frog.test', GOOD_PW, false);
+    expect(signIn).toHaveBeenCalledWith('me@frog.test', GOOD_PW, false, undefined);
   });
 
   it('shows the error for wrong credentials and no resend button', async () => {
@@ -160,7 +160,7 @@ describe('SignInForm', () => {
     expect(login).toHaveAttribute('autocomplete', 'username');
     expect(login).toHaveAttribute('placeholder', 'Email or username');
     await submit(user, ' Frog_Fan ');
-    expect(signIn).toHaveBeenCalledWith('Frog_Fan', GOOD_PW, true);
+    expect(signIn).toHaveBeenCalledWith('Frog_Fan', GOOD_PW, true, undefined);
   });
 
   it('rejects something that is neither an email nor a valid username', async () => {
@@ -175,7 +175,7 @@ describe('SignInForm', () => {
     const user = renderForm(<SignInForm />);
     await submit(user, 'frog_fan');
     await user.click(await screen.findByRole('button', { name: 'Resend confirmation email' }));
-    expect(resendConfirmation).toHaveBeenCalledWith('me@frog.test');
+    expect(resendConfirmation).toHaveBeenCalledWith('me@frog.test', undefined);
   });
 
   it('does not call signIn without a login and password', async () => {
@@ -192,7 +192,7 @@ describe('SignInForm', () => {
     expect(await screen.findByText(/not confirmed yet/)).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Resend confirmation email' }));
-    expect(resendConfirmation).toHaveBeenCalledWith('me@frog.test');
+    expect(resendConfirmation).toHaveBeenCalledWith('me@frog.test', undefined);
     expect(await screen.findByRole('button', { name: 'Resend email in 60s' })).toBeDisabled();
     expect(screen.getByText(/a new link is on its way/)).toBeInTheDocument();
   });
@@ -220,7 +220,7 @@ describe('ResetRequestForm', () => {
     const user = renderForm(<ResetRequestForm />);
     await user.type(screen.getByLabelText('Email'), 'ghost@frog.test');
     await user.click(screen.getByRole('button', { name: 'Send reset link' }));
-    expect(resetPassword).toHaveBeenCalledWith('ghost@frog.test');
+    expect(resetPassword).toHaveBeenCalledWith('ghost@frog.test', undefined);
     expect(await screen.findByText('If that email has an account, a reset link is on its way.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Send again in \d+s/ })).toBeDisabled();
   });

@@ -58,14 +58,15 @@ Supabase's built-in mailer only sends to project team members and is heavily rat
 
 ## 4. CAPTCHA (recommended before launch)
 
-GoTrue reveals already-registered emails on its raw sign-up API (audit item N-6), and sign-up and reset endpoints are bot targets. CAPTCHA mitigates both. It is **not enabled yet** because it needs a site key and a client change.
+GoTrue reveals already-registered emails on its raw sign-up API (audit item N-6), and sign-up, sign-in and reset endpoints are bot targets. CAPTCHA mitigates these. The client side is built (`src/components/Captcha.tsx`, Cloudflare Turnstile): it stays off until `VITE_TURNSTILE_SITE_KEY` is set.
 
-1. Create a Cloudflare Turnstile widget (or an hCaptcha site) for `<domain>`. You get a site key (public) and a secret key (private).
+1. Create a Cloudflare Turnstile widget for `<domain>` (the client is built for Turnstile). You get a site key (public) and a secret key (private).
 2. Dashboard → Authentication → **Attack Protection → Enable CAPTCHA protection**: choose the provider and paste the **secret** key there only.
-3. Client change still to be made: render the widget on `/signup`, `/signin` and `/reset-password`, and pass `options: { captchaToken }` to `signUp`, `signInWithPassword`, `resetPasswordForEmail` and `resend` in `src/services/social.ts`. Put the **site** key in `VITE_TURNSTILE_SITE_KEY` (public by design).
-4. Extend the CSP in `vite.config.ts`: Turnstile needs `script-src https://challenges.cloudflare.com` and `frame-src https://challenges.cloudflare.com`. hCaptcha needs `https://hcaptcha.com https://*.hcaptcha.com` in `script-src`, `frame-src`, `style-src` and `connect-src`.
+3. Put the **site** key in `VITE_TURNSTILE_SITE_KEY` (public by design) in the host's build environment and redeploy. The widget then appears on sign-up, sign-in, the reset request, resend, and the password-change, email-change and delete-account forms, and every GoTrue call sends `options: { captchaToken }`. The build adds `https://challenges.cloudflare.com` to `script-src` and `frame-src` in the CSP automatically.
+4. Order matters: deploy with the site key **first**, check that the widget appears, **then** enable CAPTCHA in the dashboard (step 2). GoTrue ignores tokens while CAPTCHA is off, so the client can ship early.
+5. Username sign-in checks the password in `email_for_sign_in` before GoTrue is called, so CAPTCHA protects only its final GoTrue step; that function has its own server-side limits (`20261129000000_username_sign_in_throttle.sql`).
 
-**Turning CAPTCHA on in the dashboard before the client change ships will break sign-up, sign-in and reset.**
+**Turning CAPTCHA on in the dashboard before a build with the site key is live will break sign-up, sign-in, reset and the account forms.**
 
 ## 5. Build and host
 

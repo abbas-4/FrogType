@@ -4,6 +4,7 @@ import { MailCheck } from 'lucide-react';
 import { Button, Notice } from './ui';
 import { Field, PasswordField, PasswordRules } from './forms';
 import { useUsernameStatus, usernameStatusText } from '../hooks/useUsernameStatus';
+import { CAPTCHA_PENDING, useCaptcha } from './Captcha';
 import {
   checkUsername,
   EMAIL_RE,
@@ -42,13 +43,15 @@ export function ResendButton({ email, initialCooldown = 60 }: { email: string; i
   const [sent, setSent] = useState(0);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<Msg>(null);
+  const captcha = useCaptcha();
   const exhausted = sent >= RESEND_LIMIT;
 
   const resend = async () => {
+    if (!captcha.ready) return setMsg({ text: CAPTCHA_PENDING, tone: 'warn' });
     setBusy(true);
     setMsg(null);
     try {
-      await resendConfirmation(email);
+      await resendConfirmation(email, captcha.token);
       setSent((n) => n + 1);
       start(Math.min(60 * 2 ** sent, 600));
       setMsg({ text: 'If this address is waiting for confirmation, a new link is on its way. It can take a minute; check your spam folder too.', tone: 'info' });
@@ -56,12 +59,14 @@ export function ResendButton({ email, initialCooldown = 60 }: { email: string; i
       start(60);
       setMsg({ text: errorMessage(e), tone: 'warn' });
     } finally {
+      captcha.reset(); // tokens are single-use
       setBusy(false);
     }
   };
 
   return (
     <div className="space-y-2">
+      {!exhausted && captcha.widget}
       <Button variant="ghost" onClick={() => void resend()} disabled={busy || left > 0 || exhausted || !EMAIL_RE.test(email.trim())}>
         {busy ? 'Sending…' : left > 0 ? `Resend email in ${left}s` : 'Resend confirmation email'}
       </Button>
@@ -80,6 +85,7 @@ export function SignInForm() {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<Msg>(null);
   const [unconfirmed, setUnconfirmed] = useState<string | null>(null); // the account's email, for the resend button
+  const captcha = useCaptcha();
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -89,14 +95,17 @@ export function SignInForm() {
     const id = login.trim();
     if (!id || !password) return setMsg({ text: 'Enter your email or username and your password.', tone: 'warn' });
     if (id.includes('@') ? !EMAIL_RE.test(id) : usernameProblem(id)) return setMsg({ text: 'Enter a valid email address or username.', tone: 'warn' });
+    if (!captcha.ready) return setMsg({ text: CAPTCHA_PENDING, tone: 'warn' });
     setBusy(true);
     try {
-      await signIn(id, password, remember);
+      await signIn(id, password, remember, captcha.token);
       // success: the auth listener updates the session and the page redirects
     } catch (err) {
       setUnconfirmed(err instanceof EmailNotConfirmedError ? err.email || id : null);
       setMsg({ text: errorMessage(err), tone: 'warn' });
       setBusy(false);
+    } finally {
+      captcha.reset(); // tokens are single-use
     }
   };
 
@@ -126,6 +135,7 @@ export function SignInForm() {
         </div>
       </div>
       {!remember && <p className="-mt-2 text-xs text-sub">You'll be signed out when you close this tab. Use this on shared computers.</p>}
+      {captcha.widget}
       <Button type="submit" disabled={busy} className="w-full">
         {busy ? 'Signing in…' : 'Sign in'}
       </Button>
@@ -152,6 +162,7 @@ export function SignUpForm() {
   const [takenAtSubmit, setTakenAtSubmit] = useState<string | null>(null);
   const form = useRef<HTMLFormElement>(null);
   const status = useUsernameStatus(username);
+  const captcha = useCaptcha();
 
   const errors: Record<SignUpField, string | null> = {
     email: EMAIL_RE.test(email.trim()) ? null : 'Enter a valid email address.',
@@ -174,6 +185,7 @@ export function SignUpForm() {
       form.current?.querySelector<HTMLInputElement>(`[name="${firstBad}"]`)?.focus();
       return;
     }
+    if (!captcha.ready) return setMsg({ text: CAPTCHA_PENDING, tone: 'warn' });
     setBusy(true);
     try {
       // final check: the debounced lookup may be stale or still running
@@ -181,11 +193,12 @@ export function SignUpForm() {
         setTakenAtSubmit(username);
         return;
       }
-      const { needsConfirmation } = await signUp(email, password, username);
+      const { needsConfirmation } = await signUp(email, password, username, captcha.token);
       if (needsConfirmation) setSentTo(email.trim());
     } catch (err) {
       setMsg({ text: errorMessage(err), tone: 'warn' });
     } finally {
+      captcha.reset(); // tokens are single-use
       setBusy(false);
     }
   };
@@ -257,6 +270,7 @@ export function SignUpForm() {
           error={shown('confirm')}
         />
       </div>
+      {captcha.widget}
       <Button type="submit" disabled={busy} className="w-full">
         {busy ? 'Creating account…' : 'Create account'}
       </Button>
@@ -313,19 +327,22 @@ export function ResetRequestForm() {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<Msg>(null);
   const [left, start] = useCooldown();
+  const captcha = useCaptcha();
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!EMAIL_RE.test(email.trim())) return setMsg({ text: 'Enter a valid email address.', tone: 'warn' });
+    if (!captcha.ready) return setMsg({ text: CAPTCHA_PENDING, tone: 'warn' });
     setBusy(true);
     setMsg(null);
     try {
-      await resetPassword(email);
+      await resetPassword(email, captcha.token);
       start(60);
       setMsg({ text: 'If that email has an account, a reset link is on its way.', tone: 'info' });
     } catch (err) {
       setMsg({ text: errorMessage(err), tone: 'warn' });
     } finally {
+      captcha.reset(); // tokens are single-use
       setBusy(false);
     }
   };
@@ -333,6 +350,7 @@ export function ResetRequestForm() {
   return (
     <form onSubmit={submit} noValidate className="max-w-sm space-y-4" aria-label="Reset password">
       <Field label="Email" type="email" autoComplete="email" inputMode="email" required value={email} onChange={(e) => setEmail(e.target.value)} disabled={busy} />
+      {captcha.widget}
       <div className="flex flex-wrap items-center gap-4">
         <Button type="submit" disabled={busy || left > 0}>
           {busy ? 'Sending…' : left > 0 ? `Send again in ${left}s` : 'Send reset link'}

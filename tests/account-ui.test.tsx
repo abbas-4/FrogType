@@ -95,11 +95,14 @@ function renderMenu() {
 }
 
 describe('AccountMenu', () => {
-  it('shows Sign in and Create account to guests', () => {
-    renderMenu();
+  it('shows guests Sign in, Create account, and a menu with Profile and Settings but no Sign out', async () => {
+    const user = renderMenu();
     expect(screen.getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '/signin');
     expect(screen.getByRole('link', { name: 'Create account' })).toHaveAttribute('href', '/signup');
-    expect(screen.queryByRole('button', { name: /Account/ })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Account' }));
+    expect(screen.getByRole('link', { name: 'Profile' })).toHaveAttribute('href', '/profile');
+    expect(screen.getByRole('link', { name: 'Settings' })).toHaveAttribute('href', '/settings');
+    expect(screen.queryByRole('button', { name: 'Sign out' })).not.toBeInTheDocument();
   });
 
   it('opens a menu with Profile, Settings and Sign out; Escape closes it and returns focus', async () => {
