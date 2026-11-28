@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
-import { BookOpen, Keyboard, LogOut, Medal, Menu, Settings as SettingsIcon, User, X } from 'lucide-react';
+import { BookOpen, Heart, Info, Keyboard, LogOut, Medal, Menu, Settings as SettingsIcon, User, X } from 'lucide-react';
 import { Logo } from './Logo';
 import { Avatar } from './Avatar';
 import { AccountMenu } from './AccountMenu';
@@ -11,14 +11,15 @@ import { isSupabaseConfigured } from '../services/supabase';
 import { signOutWithToast } from '../services/social';
 import { useSync, acceptMigration, declineMigration } from '../services/sync';
 import { levelFromXp, totalXp } from '../domain/progression';
+import { DONATION_URL } from '../domain/donation';
 
 const nav = [
   { to: '/', label: 'Test', icon: Keyboard, end: true },
   { to: '/lessons', label: 'Lessons', icon: BookOpen },
   { to: '/leaderboards', label: 'Leaderboards', icon: Medal },
-  { to: '/profile', label: 'Profile', icon: User },
-  { to: '/settings', label: 'Settings', icon: SettingsIcon },
 ];
+// Desktop reaches these from the account dropdown; mobile has no dropdown, so its menu keeps them.
+const mobileNav = [...nav, { to: '/profile', label: 'Profile', icon: User, end: false }, { to: '/settings', label: 'Settings', icon: SettingsIcon, end: false }];
 
 export function Layout() {
   const settings = useSettings();
@@ -69,8 +70,9 @@ export function Layout() {
       <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:rounded focus:bg-brand focus:px-3 focus:py-1 focus:text-bg">
         Skip to content
       </a>
-      <header className="relative flex items-center justify-between gap-4 py-6">
-        <NavLink to="/" aria-label="FrogType home" className="shrink-0 rounded-lg">
+      {/* Desktop: equal side columns keep the nav at the true center whatever the logo and account widths. */}
+      <header className="relative flex items-center justify-between gap-4 py-6 md:grid md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
+        <NavLink to="/" aria-label="FrogType home" className="shrink-0 justify-self-start rounded-lg">
           <Logo />
         </NavLink>
         <nav aria-label="Main" className="focus-hide hidden md:block" onKeyDown={(e) => e.key === 'Escape' && setTipsHidden(true)} onFocus={() => setTipsHidden(false)}>
@@ -103,7 +105,7 @@ export function Layout() {
             ))}
           </ul>
         </nav>
-        <div className="hidden shrink-0 items-center gap-3 md:flex">
+        <div className="hidden shrink-0 items-center gap-3 justify-self-end md:flex">
           <NavLink to="/achievements" className="flex items-center rounded-lg text-sm text-sub hover:text-text" aria-label={levelLabel}>
             <LevelMeter level={level.level} progress={level.progress} />
           </NavLink>
@@ -152,7 +154,7 @@ export function Layout() {
           </NavLink>
           <nav aria-label="Main menu" className="mt-1 border-t border-surface-2 pt-1">
             <ul>
-              {nav.map(({ to, label, icon: Icon, end }) => (
+              {mobileNav.map(({ to, label, icon: Icon, end }) => (
                 <li key={to}>
                   <NavLink
                     to={to}
@@ -240,9 +242,29 @@ export function Layout() {
         <Outlet />
       </main>
 
-      <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-surface py-4 text-xs text-sub">
-        <span>FrogType — Type faster. Get better.</span>
-        <span>{sync.status === 'offline' ? 'offline' : auth.user ? (sync.status === 'syncing' ? 'syncing…' : 'synced') : 'local progress'}</span>
+      <footer className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-t border-surface py-4 text-xs text-sub">
+        <nav aria-label="Footer">
+          <ul className="flex flex-wrap items-center gap-x-4 gap-y-1">
+            {DONATION_URL && (
+              <li>
+                <a href={DONATION_URL} target="_blank" rel="noopener noreferrer" className={footerLink(false)}>
+                  <Heart size={12} aria-hidden="true" className="transition-colors group-hover:text-brand" />
+                  Support <span className="sr-only">(opens in a new tab)</span>
+                </a>
+              </li>
+            )}
+            <li>
+              <NavLink to="/about" className={({ isActive }) => footerLink(isActive)}>
+                <Info size={12} aria-hidden="true" className="transition-colors group-hover:text-brand" />
+                Information
+              </NavLink>
+            </li>
+          </ul>
+        </nav>
+        <div className="flex flex-wrap gap-x-4 gap-y-1">
+          <span>FrogType — Type faster. Get better.</span>
+          <span>{sync.status === 'offline' ? 'offline' : auth.user ? (sync.status === 'syncing' ? 'syncing…' : 'synced') : 'local progress'}</span>
+        </div>
       </footer>
 
       <div className="pointer-events-none fixed right-4 bottom-4 z-50 flex flex-col gap-2" aria-live="polite">
@@ -256,6 +278,8 @@ export function Layout() {
     </div>
   );
 }
+
+const footerLink = (active: boolean) => `group flex items-center gap-1.5 rounded py-1 transition-colors ${active ? 'text-brand' : 'hover:text-text'}`;
 
 function LevelMeter({ level, progress }: { level: number; progress: number }) {
   return (

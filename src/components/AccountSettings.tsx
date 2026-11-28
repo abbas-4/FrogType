@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { Field, PasswordField, PasswordRules } from './forms';
 import { Button, Card, Notice } from './ui';
+import { CAPTCHA_PENDING, useCaptcha } from './Captcha';
 import { useAuth } from '../state/auth';
 import { pushToast } from '../state/toasts';
 import { changeEmail, changePassword, deleteAccount, EMAIL_RE, MIN_PASSWORD_LENGTH, passwordProblem } from '../services/social';
@@ -90,6 +91,7 @@ function EmailSection({ email, pendingEmail }: { email: string; pendingEmail?: s
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<Msg>(null);
   const [touched, setTouched] = useState(false);
+  const captcha = useCaptcha();
   const emailError = touched && !EMAIL_RE.test(next.trim()) ? 'Enter a valid email address.' : null;
 
   const submit = async (e: React.FormEvent) => {
@@ -97,10 +99,11 @@ function EmailSection({ email, pendingEmail }: { email: string; pendingEmail?: s
     if (busy) return;
     setTouched(true);
     if (!EMAIL_RE.test(next.trim()) || !password) return;
+    if (!captcha.ready) return setMsg({ text: CAPTCHA_PENDING, tone: 'warn' });
     setBusy(true);
     setMsg(null);
     try {
-      await changeEmail(email, password, next);
+      await changeEmail(email, password, next, captcha.token);
       setMsg({ text: `Almost done. We sent confirmation links to ${email} and ${next.trim()}; open both to finish. Until then you sign in with ${email}.`, tone: 'info' });
       setNext('');
       setPassword('');
@@ -108,6 +111,7 @@ function EmailSection({ email, pendingEmail }: { email: string; pendingEmail?: s
     } catch (err) {
       setMsg({ text: errorMessage(err), tone: 'warn' });
     } finally {
+      captcha.reset(); // tokens are single-use
       setBusy(false);
     }
   };
@@ -131,6 +135,7 @@ function EmailSection({ email, pendingEmail }: { email: string; pendingEmail?: s
           <Field label="New email" type="email" autoComplete="email" value={next} onChange={(e) => setNext(e.target.value)} onBlur={() => setTouched(true)} error={emailError} />
           <PasswordField label="Current password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} hint="Required to change your email." />
         </div>
+        {captcha.widget}
         <Button type="submit" disabled={busy || !next || !password}>
           {busy ? 'Sending links…' : 'Change email'}
         </Button>
@@ -147,6 +152,7 @@ function PasswordSection({ email }: { email: string }) {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<Msg>(null);
   const [submitted, setSubmitted] = useState(false);
+  const captcha = useCaptcha();
   const nextError = (submitted || next.length >= MIN_PASSWORD_LENGTH) && next ? passwordProblem(next) : submitted && !next ? 'Enter a new password.' : null;
   const confirmError = (submitted || confirm.length >= next.length) && confirm !== next ? 'The passwords do not match.' : null;
 
@@ -155,10 +161,11 @@ function PasswordSection({ email }: { email: string }) {
     if (busy) return;
     setSubmitted(true);
     if (!current || passwordProblem(next) || next !== confirm) return;
+    if (!captcha.ready) return setMsg({ text: CAPTCHA_PENDING, tone: 'warn' });
     setBusy(true);
     setMsg(null);
     try {
-      await changePassword(email, current, next);
+      await changePassword(email, current, next, captcha.token);
       setMsg({ text: 'Password changed. Other devices were signed out.', tone: 'info' });
       setCurrent('');
       setNext('');
@@ -167,6 +174,7 @@ function PasswordSection({ email }: { email: string }) {
     } catch (err) {
       setMsg({ text: errorMessage(err), tone: 'warn' });
     } finally {
+      captcha.reset(); // tokens are single-use
       setBusy(false);
     }
   };
@@ -185,6 +193,7 @@ function PasswordSection({ email }: { email: string }) {
           </div>
           <PasswordField label="Confirm new password" autoComplete="new-password" value={confirm} onChange={(e) => setConfirm(e.target.value)} error={confirmError} />
         </div>
+        {captcha.widget}
         <Button type="submit" disabled={busy}>
           {busy ? 'Changing…' : 'Change password'}
         </Button>
@@ -214,6 +223,7 @@ export function AccountDataSettings() {
   const [confirming, setConfirming] = useState(false);
   const [password, setPassword] = useState('');
   const [typed, setTyped] = useState('');
+  const captcha = useCaptcha();
 
   const doExport = async () => {
     setBusy('export');
@@ -229,16 +239,18 @@ export function AccountDataSettings() {
 
   const doDelete = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!captcha.ready) return setMsg({ text: CAPTCHA_PENDING, tone: 'warn' });
     setBusy('delete');
     setMsg(null);
     try {
-      await deleteAccount(email, password, typed);
+      await deleteAccount(email, password, typed, captcha.token);
       removeProgress(userId);
       clearDecision(userId);
       pushToast('Account deleted', 'Your account and its data were permanently removed.');
     } catch (err) {
       setMsg({ text: errorMessage(err), tone: 'warn' });
       setBusy(null);
+      captcha.reset(); // tokens are single-use
     }
   };
 
@@ -264,6 +276,7 @@ export function AccountDataSettings() {
           </p>
           <Field label={`Type your username (${username}) to confirm`} autoComplete="off" value={typed} onChange={(e) => setTyped(e.target.value)} />
           <PasswordField label="Password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
+          {captcha.widget}
           <div className="flex gap-2">
             <Button type="submit" variant="danger" disabled={busy !== null || typed !== username || !password}>
               {busy === 'delete' ? 'Deleting…' : 'Permanently delete'}

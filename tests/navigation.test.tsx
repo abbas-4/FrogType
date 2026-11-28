@@ -11,8 +11,6 @@ const pages = [
   ['Test', '/'],
   ['Lessons', '/lessons'],
   ['Leaderboards', '/leaderboards'],
-  ['Profile', '/profile'],
-  ['Settings', '/settings'],
 ] as const;
 
 function renderAt(path: string) {
@@ -29,7 +27,7 @@ function renderAt(path: string) {
 }
 
 describe('main navigation', () => {
-  it('has an icon link with a tooltip for each of the five main pages, and marks the active one', () => {
+  it('has an icon link with a tooltip for each of the three main pages, and marks the active one', () => {
     renderAt('/lessons');
     const nav = screen.getByRole('navigation', { name: 'Main' });
     for (const [name, href] of pages) {
@@ -39,6 +37,7 @@ describe('main navigation', () => {
     }
     expect(within(nav).queryByRole('link', { name: 'Statistics' })).toBeNull(); // reached from the profile page
     expect(within(nav).queryByRole('link', { name: 'Achievements' })).toBeNull();
+    expect(within(nav).getAllByRole('link')).toHaveLength(3); // Profile and Settings live in the account dropdown
     expect(within(nav).queryByRole('link', { name: 'Practice' })).toBeNull(); // split into the custom test mode and Lessons
     expect(within(nav).getByRole('link', { name: 'Lessons' })).toHaveAttribute('aria-current', 'page');
     expect(within(nav).getByRole('link', { name: 'Test' })).not.toHaveAttribute('aria-current');

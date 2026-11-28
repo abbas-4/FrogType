@@ -56,7 +56,7 @@ function seoPages(): Plugin {
 }
 
 /** FT-09: one policy for the built page (meta tag, works on any host) and for `vite preview` (real headers, used by e2e). */
-function securityPolicy(supabaseUrl: string | undefined) {
+function securityPolicy(supabaseUrl: string | undefined, captcha: boolean) {
   let origin = '';
   try {
     origin = supabaseUrl ? new URL(supabaseUrl).origin : '';
@@ -64,9 +64,11 @@ function securityPolicy(supabaseUrl: string | undefined) {
     /* invalid URL: the app refuses it at runtime too */
   }
   const connect = ["'self'", origin, origin.replace(/^http/, 'ws')].filter(Boolean).join(' ');
+  // Cloudflare Turnstile (src/components/Captcha.tsx) loads its script and renders its widget in an iframe from this origin
+  const turnstile = captcha ? ' https://challenges.cloudflare.com' : '';
   const csp = [
     "default-src 'self'",
-    "script-src 'self'",
+    `script-src 'self'${turnstile}`,
     "style-src 'self'",
     "img-src 'self' data:",
     "font-src 'self'",
@@ -76,6 +78,7 @@ function securityPolicy(supabaseUrl: string | undefined) {
     "form-action 'self'",
     "manifest-src 'self'",
     "worker-src 'self'",
+    ...(captcha ? ['frame-src https://challenges.cloudflare.com'] : []),
   ];
   return {
     // frame-ancestors is ignored in <meta>; it must come from a response header (see docs/security/SECURITY-CHECKLIST.md)
@@ -93,7 +96,7 @@ function securityPolicy(supabaseUrl: string | undefined) {
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), 'VITE_');
-  const policy = securityPolicy(env.VITE_SUPABASE_URL);
+  const policy = securityPolicy(env.VITE_SUPABASE_URL, Boolean(env.VITE_TURNSTILE_SITE_KEY?.trim()));
   const cspMeta: Plugin = {
     name: 'frogtype-csp-meta',
     apply: 'build', // dev server needs inline HMR scripts
@@ -108,7 +111,7 @@ export default defineConfig(({ mode }) => {
       setupFiles: ['./tests/setup.ts'],
       include: ['tests/**/*.test.{ts,tsx}'],
       // Unit tests run offline even when a developer's .env.local points at a real project.
-      env: { VITE_SUPABASE_URL: '', VITE_SUPABASE_ANON_KEY: '' },
+      env: { VITE_SUPABASE_URL: '', VITE_SUPABASE_ANON_KEY: '', VITE_TURNSTILE_SITE_KEY: '', VITE_DONATION_URL: '' },
     },
   };
 });

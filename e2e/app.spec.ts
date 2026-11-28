@@ -152,9 +152,18 @@ test('online features explain they need configuration instead of faking data', a
 
 test('keyboard users can reach every page', async ({ page }) => {
   await page.goto('/');
-  for (const name of ['Lessons', 'Leaderboards', 'Profile', 'Settings']) {
+  for (const name of ['Lessons', 'Leaderboards']) {
     await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name }).focus();
     await page.keyboard.press('Enter');
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  }
+  // Profile and Settings live in the account menu on desktop, for guests too.
+  for (const name of ['Profile', 'Settings']) {
+    await page.getByRole('button', { name: 'Account', exact: true }).focus();
+    await page.keyboard.press('Enter');
+    await page.locator('#account-menu').getByRole('link', { name }).focus();
+    await page.keyboard.press('Enter');
+    await expect(page).toHaveURL(new RegExp(`/${name.toLowerCase()}$`));
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
   }
   // Statistics and Achievements live behind the profile page's preview cards.

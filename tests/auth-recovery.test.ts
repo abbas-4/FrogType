@@ -8,7 +8,7 @@ vi.mock('../src/services/supabase', () => {
     return h.next[fn] ?? { data: {}, error: null };
   };
   const client = {
-    auth: { signUp: rec('signUp'), signInWithPassword: rec('signInWithPassword'), resetPasswordForEmail: rec('resetPasswordForEmail'), updateUser: rec('updateUser'), signOut: rec('signOut') },
+    auth: { signUp: rec('signUp'), signInWithPassword: rec('signInWithPassword'), resetPasswordForEmail: rec('resetPasswordForEmail'), resend: rec('resend'), updateUser: rec('updateUser'), signOut: rec('signOut') },
     rpc: rec('rpc'),
   };
   return { requireClient: () => client, supabase: client, errorMessage: (e: Error) => e.message, setRememberSession: (v: boolean) => h.calls.push({ fn: 'setRememberSession', args: [v] }), chooseSessionPersistence: () => {} };
@@ -61,7 +61,7 @@ describe('no account enumeration in the UI', () => {
   });
   it('a rate-limited username sign-in says to wait', async () => {
     h.next.rpc = { data: null, error: { message: 'rate limited: too many requests, try again later' } };
-    await expect(social.signIn('abbas', 'x')).rejects.toThrow(/Too many attempts/);
+    await expect(social.signIn('abbas', 'x')).rejects.toThrow(/Too many attempts. Sign in with your email address instead/);
   });
   it('an email sign-in skips the username lookup', async () => {
     await social.signIn('a@b.co', 'x');
@@ -74,6 +74,43 @@ describe('no account enumeration in the UI', () => {
     h.next.signInWithPassword = { data: {}, error: null };
     await social.signIn('a@b.co', 'Good-Passw0rd', false);
     expect(h.calls.filter((c) => c.fn === 'setRememberSession')).toEqual([{ fn: 'setRememberSession', args: [false] }]);
+  });
+});
+
+describe('CAPTCHA tokens reach GoTrue (Attack Protection)', () => {
+  const opts = (i: number) => (h.calls[i]!.args[0] as { options?: Record<string, unknown> }).options;
+  it('email and username sign-in pass the token to signInWithPassword; the username lookup never sees it', async () => {
+    await social.signIn('a@b.co', 'Good-Passw0rd', true, 'tok-1');
+    expect(h.calls[0]).toEqual({ fn: 'signInWithPassword', args: [{ email: 'a@b.co', password: 'Good-Passw0rd', options: { captchaToken: 'tok-1' } }] });
+    h.calls = [];
+    h.next.rpc = { data: 'abbas@b.co', error: null };
+    await social.signIn('abbas', 'Pw-123456', true, 'tok-2');
+    expect(h.calls[0]).toEqual({ fn: 'rpc', args: ['email_for_sign_in', { p_username: 'abbas', p_password: 'Pw-123456' }] });
+    expect(h.calls[1]).toEqual({ fn: 'signInWithPassword', args: [{ email: 'abbas@b.co', password: 'Pw-123456', options: { captchaToken: 'tok-2' } }] });
+  });
+  it('sign-up, resend and reset add the token next to their existing options', async () => {
+    await social.signUp('a@b.co', 'Good-Passw0rd', 'valid_name', 'tok-3');
+    expect(opts(0)).toEqual({ data: { username: 'valid_name' }, emailRedirectTo: `${window.location.origin}/profile`, captchaToken: 'tok-3' });
+    h.calls = [];
+    await social.resendConfirmation('a@b.co', 'tok-4');
+    expect(opts(0)).toEqual({ emailRedirectTo: `${window.location.origin}/profile`, captchaToken: 'tok-4' });
+    h.calls = [];
+    await social.resetPassword('a@b.co', 'tok-5');
+    expect(h.calls[0]!.args[1]).toEqual({ redirectTo: `${window.location.origin}/reset-password`, captchaToken: 'tok-5' });
+  });
+  it('re-authentication before a password change, email change or deletion passes the token', async () => {
+    await social.changePassword('a@b.co', 'Old-Passw0rd', 'New-Passw0rd', 'tok-6');
+    expect(opts(0)).toEqual({ captchaToken: 'tok-6' });
+    h.calls = [];
+    await social.changeEmail('a@b.co', 'Old-Passw0rd', 'new@b.co', 'tok-7');
+    expect(opts(0)).toEqual({ captchaToken: 'tok-7' });
+    h.calls = [];
+    await social.deleteAccount('a@b.co', 'Old-Passw0rd', 'me', 'tok-8');
+    expect(opts(0)).toEqual({ captchaToken: 'tok-8' });
+  });
+  it('without a token the requests are unchanged (CAPTCHA off)', async () => {
+    await social.signIn('a@b.co', 'x');
+    expect(h.calls[0]).toEqual({ fn: 'signInWithPassword', args: [{ email: 'a@b.co', password: 'x' }] });
   });
 });
 
