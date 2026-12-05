@@ -17,3 +17,7 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    groups:
+      # CodeQL fails unless init and analyze run the same version, so bump them together.
+      codeql-action:
+        patterns: ["github/codeql-action*"]
