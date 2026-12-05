@@ -11,4 +11,4 @@ Disallow: /signup
 Disallow: /reset-password
 Disallow: /u/
 
-Sitemap: https://frogtype.me/sitemap.xml
+Sitemap: https://www.frogtype.me/sitemap.xml

@@ -43,7 +43,7 @@ describe('footer', () => {
     expect(footer.getAllByRole('link')).toHaveLength(1);
   });
 
-  it('puts Support before Information and opens the donation page in a new tab', () => {
+  it('puts Support before About and opens the donation page in a new tab', () => {
     donation.url = 'https://ko-fi.com/example';
     const footer = renderAt('/');
     const [support, info] = footer.getAllByRole('link');
@@ -51,14 +51,14 @@ describe('footer', () => {
     expect(support).toHaveAttribute('href', 'https://ko-fi.com/example');
     expect(support).toHaveAttribute('target', '_blank');
     expect(support).toHaveAttribute('rel', 'noopener noreferrer');
-    expect(info).toHaveAccessibleName('Information');
+    expect(info).toHaveAccessibleName('About');
   });
 
-  it('Information opens the About page', async () => {
+  it('About opens the About page', async () => {
     donation.url = '';
     const footer = renderAt('/');
-    await userEvent.setup().click(footer.getByRole('link', { name: 'Information' }));
+    await userEvent.setup().click(footer.getByRole('link', { name: 'About' }));
     expect(screen.getByRole('heading', { level: 1, name: 'About FrogType' })).toBeInTheDocument();
-    expect(footer.getByRole('link', { name: 'Information' })).toHaveAttribute('aria-current', 'page');
+    expect(footer.getByRole('link', { name: 'About' })).toHaveAttribute('aria-current', 'page');
   });
 });

@@ -80,10 +80,9 @@ Browsers enforce both the header CSP and the meta CSP. Commit the config for the
   Cross-Origin-Opener-Policy: same-origin
 ```
 
-**Vercel** (`vercel.json`):
+**Vercel** (`vercel.json`; the repo's file also lists the app's routes):
 ```json
 {
-  "rewrites": [{ "source": "/(.*)", "destination": "/index.html" }],
   "headers": [{ "source": "/(.*)", "headers": [
     { "key": "Strict-Transport-Security", "value": "max-age=63072000; includeSubDomains; preload" },
     { "key": "Content-Security-Policy", "value": "frame-ancestors 'none'; base-uri 'self'; object-src 'none'" },

@@ -256,7 +256,7 @@ export function Layout() {
             <li>
               <NavLink to="/about" className={({ isActive }) => footerLink(isActive)}>
                 <Info size={12} aria-hidden="true" className="transition-colors group-hover:text-brand" />
-                Information
+                About
               </NavLink>
             </li>
           </ul>
