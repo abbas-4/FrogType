@@ -1,8 +1,22 @@
 {
+  "trailingSlash": false,
+  "redirects": [
+    {
+      "source": "/:path*",
+      "has": [{ "type": "host", "value": "frogtype.vercel.app" }],
+      "destination": "https://www.frogtype.me/:path*",
+      "permanent": true
+    }
+  ],
   "rewrites": [
     { "source": "/lessons", "destination": "/lessons/index.html" },
     { "source": "/leaderboards", "destination": "/leaderboards/index.html" },
-    { "source": "/(.*)", "destination": "/index.html" }
+    { "source": "/about", "destination": "/about/index.html" },
+    { "source": "/lessons/drill", "destination": "/index.html" },
+    { "source": "/lessons/:id", "destination": "/lessons/:id/index.html" },
+    { "source": "/history/:id", "destination": "/index.html" },
+    { "source": "/u/:username", "destination": "/index.html" },
+    { "source": "/:page(practice|stats|achievements|profile|settings|reset-password|signin|signup)", "destination": "/index.html" }
   ],
   "headers": [
     {
@@ -16,6 +30,10 @@
         { "key": "Permissions-Policy", "value": "camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()" },
         { "key": "Cross-Origin-Opener-Policy", "value": "same-origin" }
       ]
+    },
+    {
+      "source": "/assets/(.*)",
+      "headers": [{ "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }]
     }
   ]
 }

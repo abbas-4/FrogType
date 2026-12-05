@@ -4,12 +4,16 @@ import tailwindcss from '@tailwindcss/vite';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-const SITE = 'https://frogtype.me/';
+import { lessons } from './src/domain/lessons.ts';
+
+const SITE = 'https://www.frogtype.me/';
 const HOME_TITLE = 'FrogType – Free Online Typing Test &amp; Practice';
 const HOME_DESCRIPTION =
   'Practice typing, improve your WPM and accuracy, compete in daily typing challenges, and track your progress for free with FrogType.';
 
-/** Public pages Google should index on their own (also listed in public/sitemap.xml). */
+const esc = (s: string) => s.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;');
+
+/** Public pages Google should index on their own; the build also lists them in sitemap.xml. */
 const SEO_PAGES = [
   {
     path: 'lessons',
@@ -22,11 +26,27 @@ const SEO_PAGES = [
     title: 'Typing Leaderboards – FrogType',
     description: 'See the fastest typists on FrogType’s timed typing test leaderboards and compare your WPM with friends.',
   },
+  {
+    path: 'about',
+    title: 'About FrogType – Free Minimalist Typing Test',
+    description:
+      'FrogType is a free, minimalist typing test and trainer: timed and word tests, lessons, a daily challenge, statistics and leaderboards. No account needed to type.',
+  },
+  {
+    path: 'lessons/daily',
+    title: 'Daily Typing Challenge – FrogType',
+    description: 'A new typing challenge every day, the same for everyone. Take today’s free daily typing challenge on FrogType.',
+  },
+  ...lessons.map((l) => ({
+    path: `lessons/${l.id}`,
+    title: esc(`${l.title} – Typing Lesson – FrogType`),
+    description: esc(`${l.description} Free typing lesson on FrogType: reach ${l.targetWpm} WPM at ${l.targetAccuracy}% accuracy.`),
+  })),
 ];
 
 /**
  * The SPA serves one index.html everywhere, so every route would claim the homepage's title and canonical.
- * Write <page>/index.html copies with their own head tags; Vercel serves them before the catch-all rewrite.
+ * Write <page>/index.html copies with their own head tags; vercel.json rewrites each route to its copy.
  */
 function seoPages(): Plugin {
   return {
@@ -51,6 +71,17 @@ function seoPages(): Plugin {
         mkdirSync(join(dir, page.path), { recursive: true });
         writeFileSync(join(dir, page.path, 'index.html'), out);
       }
+
+      const urls = ['', ...SEO_PAGES.map((p) => p.path)].map((p) => `  <url><loc>${SITE}${p}</loc></url>`);
+      writeFileSync(
+        join(dir, 'sitemap.xml'),
+        `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.join('\n')}\n</urlset>\n`,
+      );
+
+      // Vercel serves 404.html, with a 404 status, for any path vercel.json does not rewrite; the SPA then shows NotFoundPage.
+      const canonical = `<link rel="canonical" href="${SITE}" />`;
+      if (!html.includes(canonical)) throw new Error(`frogtype-seo-pages: "${canonical}" not found in index.html`);
+      writeFileSync(join(dir, '404.html'), html.replace(canonical, '<meta name="robots" content="noindex" />'));
     },
   };
 }

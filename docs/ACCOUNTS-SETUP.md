@@ -79,7 +79,7 @@ GoTrue reveals already-registered emails on its raw sign-up API (audit item N-6)
 2. Serve `dist/` from the site root (`/`). The app assumes it is not under a sub-path such as GitHub Pages' `/<repo>/`.
 3. **SPA fallback is required.** Email links open `/profile`, `/reset-password` and `/settings` directly, so every unknown path must serve `index.html` with status 200:
    - Netlify / Cloudflare Pages: `public/_redirects` containing `/* /index.html 200`.
-   - Vercel: `"rewrites": [{ "source": "/(.*)", "destination": "/index.html" }]` in `vercel.json`.
+   - Vercel: the repo's `vercel.json` rewrites each app route (the build-time SEO pages to their own `index.html`) and has no catch-all, so unknown paths get a real 404 from `dist/404.html` instead of a soft 404. Add a rewrite there when you add a route; `tests/hosting-config.test.ts` fails until you do.
    - nginx: `try_files $uri /index.html;`.
 4. Add the security headers from [SECURITY-CHECKLIST.md § 2](security/SECURITY-CHECKLIST.md#2-hosting-and-http-headers) and force HTTPS. Sessions live in browser storage, not cookies, so the strict CSP is the main defence against token theft.
 5. DNS: point `<domain>` at the host (an `A`/`AAAA` or `CNAME` record as the host instructs), enable the host's TLS certificate, and add a 301 from `http://` and from `www` if you use the apex.
