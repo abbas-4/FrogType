@@ -4,7 +4,8 @@ import tailwindcss from '@tailwindcss/vite';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { lessons } from './src/domain/lessons.ts';
+import { categories, lessons } from './src/domain/lessons.ts';
+import { aboutIntro, aboutSections } from './src/domain/about.ts';
 
 const SITE = 'https://www.frogtype.me/';
 const HOME_TITLE = 'FrogType – Free Online Typing Test &amp; Practice';
@@ -13,6 +14,32 @@ const HOME_DESCRIPTION =
 
 const esc = (s: string) => s.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;');
 
+/*
+ * Crawler-visible body for each prerendered page. Crawlers that don't run JavaScript (most AI crawlers) read this HTML;
+ * React's createRoot replaces it when the app mounts. It must stay visible and say what the app says: hidden or
+ * different text for bots is cloaking.
+ */
+const p = (text: string) => `<p>${esc(text)}</p>`;
+const a = (path: string, text: string) => `<a href="/${path}">${esc(text)}</a>`;
+const SITE_NAV = `<nav aria-label="Site"><ul class="flex flex-wrap gap-4">${(
+  [['', 'Typing test'], ['lessons', 'Lessons'], ['lessons/daily', 'Daily challenge'], ['leaderboards', 'Leaderboards'], ['about', 'About']] as const
+)
+  .map(([path, text]) => `<li>${a(path, text)}</li>`)
+  .join('')}</ul></nav>`;
+const body = (h1: string, inner: string) =>
+  `<div class="mx-auto max-w-2xl space-y-3 py-6 text-sub">${SITE_NAV}<main><h1 class="text-2xl font-semibold text-text">${esc(h1)}</h1>${inner}</main></div>`;
+const aboutSectionHtml = ({ title, paragraphs = [], features = [] }: (typeof aboutSections)[number]) =>
+  `<section><h2>${esc(title)}</h2>${paragraphs.map(p).join('')}${
+    features.length ? `<dl>${features.map(([name, text]) => `<dt>${esc(name)}</dt><dd>${esc(text)}</dd>`).join('')}</dl>` : ''
+  }</section>`;
+
+const HOME_BODY = body(
+  'Free online typing test',
+  p(HOME_DESCRIPTION) +
+    p('Start typing to begin a test. Choose a timed test of 15, 30, 60 or 120 seconds, a word test of 10, 25, 50 or 100 words, zen mode, or your own custom text. No account needed.') +
+    aboutSectionHtml(aboutSections.find((s) => s.features)!),
+);
+
 /** Public pages Google should index on their own; the build also lists them in sitemap.xml. */
 const SEO_PAGES = [
   {
@@ -20,33 +47,63 @@ const SEO_PAGES = [
     title: 'Typing Lessons – FrogType',
     description:
       'Free typing lessons from the home row to speed training. Learn finger placement, build accuracy and take the daily typing challenge on FrogType.',
+    body: body(
+      'Typing lessons',
+      p('Free typing lessons from the home row to speed training. Each lesson has a target speed and accuracy to pass.') +
+        categories
+          .map(
+            (c) =>
+              `<section><h2>${esc(c.title)}</h2><ul>${lessons
+                .filter((l) => l.category === c.id)
+                .map((l) => `<li>${a(`lessons/${l.id}`, l.title)}: ${esc(l.description)} (target ${l.targetWpm} WPM at ${l.targetAccuracy}% accuracy)</li>`)
+                .join('')}</ul></section>`,
+          )
+          .join(''),
+    ),
   },
   {
     path: 'leaderboards',
     title: 'Typing Leaderboards – FrogType',
     description: 'See the fastest typists on FrogType’s timed typing test leaderboards and compare your WPM with friends.',
+    body: body(
+      'Typing leaderboards',
+      p("Leaderboards rank each player's best verified result for every test mode: timed tests of 15, 30, 60 and 120 seconds and word tests of 10, 25, 50 and 100 words.") +
+        p('Rankings load live when you open this page in a browser. Create a free account to appear on them and to compare results with friends.'),
+    ),
   },
   {
     path: 'about',
     title: 'About FrogType – Free Minimalist Typing Test',
     description:
       'FrogType is a free, minimalist typing test and trainer: timed and word tests, lessons, a daily challenge, statistics and leaderboards. No account needed to type.',
+    body: body('About FrogType', p('A free, minimalist typing test and practice site.') + p(aboutIntro) + aboutSections.map(aboutSectionHtml).join('')),
   },
   {
     path: 'lessons/daily',
     title: 'Daily Typing Challenge – FrogType',
     description: 'A new typing challenge every day, the same for everyone. Take today’s free daily typing challenge on FrogType.',
+    body: body(
+      'Daily typing challenge',
+      p("A new typing challenge each day, the same for everyone. Reach the day's target speed and accuracy to complete it.") + `<p>${a('lessons', 'More typing lessons')}</p>`,
+    ),
   },
   ...lessons.map((l) => ({
     path: `lessons/${l.id}`,
     title: esc(`${l.title} – Typing Lesson – FrogType`),
     description: esc(`${l.description} Free typing lesson on FrogType: reach ${l.targetWpm} WPM at ${l.targetAccuracy}% accuracy.`),
+    body: body(
+      l.title,
+      p(l.description) +
+        p(`Goal: ${l.targetWpm} WPM at ${l.targetAccuracy}% accuracy. Category: ${categories.find((c) => c.id === l.category)?.title ?? l.category}.`) +
+        `<h2>Practice text</h2>${p(l.text)}` +
+        `<p>${a('lessons', 'All typing lessons')}</p>`,
+    ),
   })),
 ];
 
 /**
  * The SPA serves one index.html everywhere, so every route would claim the homepage's title and canonical.
- * Write <page>/index.html copies with their own head tags; vercel.json rewrites each route to its copy.
+ * Write <page>/index.html copies with their own head tags and a crawler-visible body; vercel.json rewrites each route to its copy.
  */
 function seoPages(): Plugin {
   return {
@@ -54,6 +111,8 @@ function seoPages(): Plugin {
     apply: 'build',
     writeBundle({ dir = 'dist' }) {
       const html = readFileSync(join(dir, 'index.html'), 'utf8');
+      const root = '<div id="root"></div>';
+      const withBody = (page: string, inner: string) => page.replace(root, `<div id="root">${inner}</div>`);
       for (const page of SEO_PAGES) {
         const url = `${SITE}${page.path}`;
         const swaps: [string, string][] = [
@@ -61,6 +120,7 @@ function seoPages(): Plugin {
           [HOME_DESCRIPTION, page.description],
           [`href="${SITE}"`, `href="${url}"`],
           [`property="og:url" content="${SITE}"`, `property="og:url" content="${url}"`],
+          [root, root], // only asserts it is there; the body goes in after the swaps so they cannot touch it
         ];
         let out = html;
         for (const [from, to] of swaps) {
@@ -69,7 +129,7 @@ function seoPages(): Plugin {
           out = out.replaceAll(from, to);
         }
         mkdirSync(join(dir, page.path), { recursive: true });
-        writeFileSync(join(dir, page.path, 'index.html'), out);
+        writeFileSync(join(dir, page.path, 'index.html'), withBody(out, page.body));
       }
 
       const urls = ['', ...SEO_PAGES.map((p) => p.path)].map((p) => `  <url><loc>${SITE}${p}</loc></url>`);
@@ -82,6 +142,8 @@ function seoPages(): Plugin {
       const canonical = `<link rel="canonical" href="${SITE}" />`;
       if (!html.includes(canonical)) throw new Error(`frogtype-seo-pages: "${canonical}" not found in index.html`);
       writeFileSync(join(dir, '404.html'), html.replace(canonical, '<meta name="robots" content="noindex" />'));
+      // Last: everything above starts from the empty-root index.html. Client-only routes (/stats, /u/…) also get this body until the app mounts.
+      writeFileSync(join(dir, 'index.html'), withBody(html, HOME_BODY));
     },
   };
 }
