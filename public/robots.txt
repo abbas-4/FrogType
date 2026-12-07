@@ -1,14 +1,10 @@
 User-agent: *
 Allow: /
-# Account-specific, auth and per-user pages: nothing useful to index
-Disallow: /settings
-Disallow: /profile
-Disallow: /stats
-Disallow: /history/
-Disallow: /achievements
-Disallow: /signin
-Disallow: /signup
-Disallow: /reset-password
+# Account and per-visitor pages (/stats, /settings, /signin, /history/…) are crawlable on purpose: they send
+# <meta name="robots" content="noindex">, which a crawler can only see if robots.txt lets it fetch the page.
+# Public profiles stay out of crawlers entirely: they are user content, not site content.
 Disallow: /u/
+# Function endpoints; /leaderboards is the public URL for the one that renders a page.
+Disallow: /api/
 
 Sitemap: https://www.frogtype.me/sitemap.xml

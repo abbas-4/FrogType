@@ -5,29 +5,49 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { TEMPLATE } from '../api/leaderboards';
 
 const config = JSON.parse(readFileSync(resolve(__dirname, '../vercel.json'), 'utf8')) as {
-  redirects: { source: string; has: { value: string }[]; destination: string }[];
+  redirects: { source: string; has?: { value: string }[]; destination: string; permanent?: boolean }[];
   rewrites: { source: string; destination: string }[];
+  functions: Record<string, { includeFiles?: string }>;
   headers: { source: string; headers: { key: string; value: string }[] }[];
 };
 
 describe('vercel.json', () => {
-  it('rewrites every client-side route in App.tsx, with no catch-all', () => {
+  it('rewrites or redirects every client-side route in App.tsx, with no catch-all', () => {
     expect(config.rewrites.map((r) => r.source)).not.toContain('/(.*)');
     const app = readFileSync(resolve(__dirname, '../src/App.tsx'), 'utf8');
     const paths = [...app.matchAll(/path="([^"*]+)"/g)].map((m) => '/' + m[1]!.replaceAll(/:\w+/g, 'x'));
     expect(paths).toContain('/lessons/x');
     // shortcut: hand-converts the :param and :name(a|b) forms vercel.json uses; extend if it uses other path-to-regexp syntax
-    const sources = config.rewrites.map((r) => new RegExp('^' + r.source.replace(/:\w+(\([^)]*\))?/g, (_, g?: string) => g ?? '[^/]+') + '$'));
+    const routed = [...config.rewrites, ...config.redirects.filter((r) => !r.has)];
+    const sources = routed.map((r) => new RegExp('^' + r.source.replace(/:\w+(\([^)]*\))?/g, (_, g?: string) => g ?? '[^/]+') + '$'));
     for (const p of paths) expect(sources.some((re) => re.test(p)), p).toBe(true);
   });
 
   it('serves the build-time SEO pages (vite.config.ts seoPages) for their routes', () => {
-    for (const page of ['lessons', 'leaderboards', 'about']) {
+    for (const page of ['lessons', 'about']) {
       expect(config.rewrites).toContainEqual({ source: `/${page}`, destination: `/${page}/index.html` });
     }
     expect(config.rewrites).toContainEqual({ source: '/lessons/:id', destination: '/lessons/:id/index.html' });
+    // /leaderboards is the same page with live rankings written in (api/leaderboards.ts), which needs the built page shipped with it
+    expect(config.rewrites).toContainEqual({ source: '/leaderboards', destination: '/api/leaderboards' });
+    // Vercel serves a static file before applying rewrites: a template under dist/ at that path would shadow the function.
+    expect(config.functions['api/leaderboards.ts']?.includeFiles).toBe(TEMPLATE);
+    expect(TEMPLATE.startsWith('dist/')).toBe(false);
+  });
+
+  it('serves private, per-visitor routes the noindex shell, never the homepage', () => {
+    for (const path of ['/stats', '/settings', '/profile', '/achievements', '/signin', '/signup', '/reset-password', '/history/x', '/u/x', '/lessons/drill']) {
+      const rule = config.rewrites.find((r) => new RegExp('^' + r.source.replace(/:\w+(\([^)]*\))?/g, (_, g?: string) => g ?? '[^/]+') + '$').test(path));
+      expect(rule?.destination, path).toBe('/app.html');
+    }
+    expect(config.rewrites.map((r) => r.destination)).not.toContain('/index.html');
+  });
+
+  it('permanently redirects the retired /practice route to the homepage', () => {
+    expect(config.redirects).toContainEqual({ source: '/practice', destination: '/', permanent: true });
   });
 
   it('redirects the vercel.app host to the canonical domain', () => {
@@ -59,6 +79,12 @@ describe('SEO files', () => {
     const robots = read('public/robots.txt');
     expect(robots).not.toMatch(/^Disallow:\s*\/\s*$/m);
     expect(robots).toContain('Sitemap: https://www.frogtype.me/sitemap.xml');
+    // One group for every crawler (a named group would replace these rules for that bot, not add to them)
+    expect(robots.match(/^User-agent:/gm)).toEqual(['User-agent:']);
+    expect(robots).toMatch(/^Disallow: \/u\/$/m); // public profiles are user content
+    expect(robots).toMatch(/^Disallow: \/api\/$/m);
+    // Private routes must stay fetchable so crawlers can see their noindex
+    for (const path of ['/stats', '/settings', '/profile', '/signin', '/history/']) expect(robots).not.toMatch(new RegExp(`^Disallow: ${path}`, 'm'));
   });
 
   // The sitemap is written by the build (vite.config.ts seoPages); e2e/seo.spec.ts checks it.
@@ -67,5 +93,35 @@ describe('SEO files', () => {
     expect(html).toContain('<link rel="canonical" href="https://www.frogtype.me/" />');
     expect(html).not.toMatch(/noindex/i);
     expect(html).not.toContain('https://frogtype.me');
+  });
+
+  it('index.html has a 1200x630 social image and a large Twitter card', () => {
+    const html = read('index.html');
+    expect(html).toContain('<meta property="og:image" content="https://www.frogtype.me/og.png" />');
+    expect(html).toContain('<meta property="og:image:width" content="1200" />');
+    expect(html).toContain('<meta property="og:image:height" content="630" />');
+    expect(html).toContain('<meta name="twitter:card" content="summary_large_image" />');
+    expect(html).toContain('<meta name="twitter:image" content="https://www.frogtype.me/og.png" />');
+    // PNG IHDR: width and height are big-endian uint32s at bytes 16 and 20
+    const png = readFileSync(resolve(__dirname, '../public/og.png'));
+    expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([1200, 630]);
+    expect(png.length).toBeLessThan(100_000);
+  });
+
+  it('index.html structured data is valid JSON-LD describing the site, publisher and free web app', () => {
+    const html = read('index.html');
+    const blocks = [...html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)].map((m) => JSON.parse(m[1]!));
+    expect(blocks).toHaveLength(1);
+    const graph = blocks[0]['@graph'] as Record<string, unknown>[];
+    expect(blocks[0]['@context']).toBe('https://schema.org');
+    expect(graph.map((n) => n['@type'])).toEqual(['WebSite', 'Organization', 'WebApplication']);
+    const ids = new Set(graph.map((n) => n['@id']));
+    for (const node of graph) {
+      expect(node.url).toBe('https://www.frogtype.me/');
+      const ref = (node.publisher as { '@id'?: string } | undefined)?.['@id'];
+      if (ref) expect(ids.has(ref), ref).toBe(true);
+    }
+    expect(graph[2]).toMatchObject({ applicationCategory: 'EducationalApplication', offers: { price: '0', priceCurrency: 'USD' }, isAccessibleForFree: true });
+    expect(graph[2]).not.toHaveProperty('aggregateRating'); // no ratings exist; never invent them
   });
 });
