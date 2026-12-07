@@ -17,5 +17,5 @@
     "resolveJsonModule": true,
     "types": ["vite/client", "node", "@testing-library/jest-dom"]
   },
-  "include": ["src", "tests", "tests-integration", "e2e", "e2e-online", "vite.config.ts", "playwright.config.ts", "playwright.online.config.ts", "vitest.integration.config.ts"]
+  "include": ["api", "src", "tests", "tests-integration", "e2e", "e2e-online", "vite.config.ts", "playwright.config.ts", "playwright.online.config.ts", "vitest.integration.config.ts"]
 }

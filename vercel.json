@@ -6,18 +6,22 @@
       "has": [{ "type": "host", "value": "frogtype.vercel.app" }],
       "destination": "https://www.frogtype.me/:path*",
       "permanent": true
-    }
+    },
+    { "source": "/practice", "destination": "/", "permanent": true }
   ],
   "rewrites": [
     { "source": "/lessons", "destination": "/lessons/index.html" },
-    { "source": "/leaderboards", "destination": "/leaderboards/index.html" },
+    { "source": "/leaderboards", "destination": "/api/leaderboards" },
     { "source": "/about", "destination": "/about/index.html" },
-    { "source": "/lessons/drill", "destination": "/index.html" },
+    { "source": "/lessons/drill", "destination": "/app.html" },
     { "source": "/lessons/:id", "destination": "/lessons/:id/index.html" },
-    { "source": "/history/:id", "destination": "/index.html" },
-    { "source": "/u/:username", "destination": "/index.html" },
-    { "source": "/:page(practice|stats|achievements|profile|settings|reset-password|signin|signup)", "destination": "/index.html" }
+    { "source": "/history/:id", "destination": "/app.html" },
+    { "source": "/u/:username", "destination": "/app.html" },
+    { "source": "/:page(stats|achievements|profile|settings|reset-password|signin|signup)", "destination": "/app.html" }
   ],
+  "functions": {
+    "api/leaderboards.ts": { "includeFiles": "dist/leaderboards/index.html", "maxDuration": 10 }
+  },
   "headers": [
     {
       "source": "/(.*)",

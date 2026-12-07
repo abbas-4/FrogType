@@ -6,6 +6,7 @@ import { join } from 'node:path';
 
 import { categories, lessons } from './src/domain/lessons.ts';
 import { aboutIntro, aboutSections } from './src/domain/about.ts';
+import { MARKER as LEADERBOARD_MARKER } from './api/leaderboards.ts';
 
 const SITE = 'https://www.frogtype.me/';
 const HOME_TITLE = 'FrogType – Free Online Typing Test &amp; Practice';
@@ -68,7 +69,8 @@ const SEO_PAGES = [
     body: body(
       'Typing leaderboards',
       p("Leaderboards rank each player's best verified result for every test mode: timed tests of 15, 30, 60 and 120 seconds and word tests of 10, 25, 50 and 100 words.") +
-        p('Rankings load live when you open this page in a browser. Create a free account to appear on them and to compare results with friends.'),
+        LEADERBOARD_MARKER + // api/leaderboards.ts writes the current real rankings here
+        p('Create a free account to appear on the leaderboards and to compare results with friends.'),
     ),
   },
   {
@@ -101,6 +103,30 @@ const SEO_PAGES = [
   })),
 ];
 
+/** llmstxt.org summary for AI tools. A convenience only: every page it lists is also served as readable HTML. */
+const LLMS_TXT = `# FrogType
+
+> Free online typing test and trainer: timed and word tests, typing lessons, a daily challenge, statistics and leaderboards. No account needed to type.
+
+FrogType runs in the browser. The pages below are also served as plain HTML, so they can be read without JavaScript.
+
+## Main pages
+
+- [Typing test](${SITE}): timed tests of 15, 30, 60 or 120 seconds, word tests of 10, 25, 50 or 100 words, zen mode and custom text
+- [Typing lessons](${SITE}lessons): ${lessons.length} lessons from the home row to speed training, each with a target speed and accuracy
+- [Daily typing challenge](${SITE}lessons/daily): a new challenge each day, the same for everyone
+- [Leaderboards](${SITE}leaderboards): top verified results from real players for each test mode, refreshed every few minutes
+- [About](${SITE}about): what FrogType is for and how it works
+
+## Lessons
+
+${lessons.map((l) => `- [${l.title}](${SITE}lessons/${l.id}): ${l.description} Target ${l.targetWpm} WPM at ${l.targetAccuracy}% accuracy.`).join('\n')}
+
+## Optional
+
+- [Source code](https://github.com/abbas-4/FrogType)
+`;
+
 /**
  * The SPA serves one index.html everywhere, so every route would claim the homepage's title and canonical.
  * Write <page>/index.html copies with their own head tags and a crawler-visible body; vercel.json rewrites each route to its copy.
@@ -112,7 +138,7 @@ function seoPages(): Plugin {
     writeBundle({ dir = 'dist' }) {
       const html = readFileSync(join(dir, 'index.html'), 'utf8');
       const root = '<div id="root"></div>';
-      const withBody = (page: string, inner: string) => page.replace(root, `<div id="root">${inner}</div>`);
+      const withBody = (page: string, inner: string) => page.replace(root, () => `<div id="root">${inner}</div>`);
       for (const page of SEO_PAGES) {
         const url = `${SITE}${page.path}`;
         const swaps: [string, string][] = [
@@ -137,12 +163,17 @@ function seoPages(): Plugin {
         join(dir, 'sitemap.xml'),
         `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.join('\n')}\n</urlset>\n`,
       );
+      writeFileSync(join(dir, 'llms.txt'), LLMS_TXT);
 
-      // Vercel serves 404.html, with a 404 status, for any path vercel.json does not rewrite; the SPA then shows NotFoundPage.
+      // No canonical, noindex, empty root. Vercel serves 404.html (status 404) for any path vercel.json does not rewrite, and
+      // vercel.json rewrites the private, per-visitor routes (/stats, /settings, /u/…) to app.html, so none of them claims
+      // to be the homepage or shows its text.
       const canonical = `<link rel="canonical" href="${SITE}" />`;
       if (!html.includes(canonical)) throw new Error(`frogtype-seo-pages: "${canonical}" not found in index.html`);
-      writeFileSync(join(dir, '404.html'), html.replace(canonical, '<meta name="robots" content="noindex" />'));
-      // Last: everything above starts from the empty-root index.html. Client-only routes (/stats, /u/…) also get this body until the app mounts.
+      const shell = html.replace(canonical, '<meta name="robots" content="noindex" />');
+      writeFileSync(join(dir, '404.html'), shell);
+      writeFileSync(join(dir, 'app.html'), shell);
+      // Last: everything above starts from the empty-root index.html.
       writeFileSync(join(dir, 'index.html'), withBody(html, HOME_BODY));
     },
   };

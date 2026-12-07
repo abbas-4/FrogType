@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { MARKER } from '../api/leaderboards';
 
 // vite.config.ts seoPages writes these at build time; vercel.json serves them (see tests/hosting-config.test.ts).
 test('the build writes per-page heads, a full sitemap and a noindex 404 page', async ({ request }) => {
@@ -15,6 +16,46 @@ test('the build writes per-page heads, a full sitemap and a noindex 404 page', a
   expect(notFound).toContain('<meta name="robots" content="noindex" />');
   expect(notFound).not.toContain('rel="canonical"');
   expect(notFound).toContain('<div id="root"></div>');
+
+  // vercel.json serves this to /stats, /settings, /u/… (status 200): noindex, no canonical, no homepage text
+  const shell = await (await request.get('/app.html')).text();
+  expect(shell).toContain('<meta name="robots" content="noindex" />');
+  expect(shell).not.toContain('rel="canonical"');
+  expect(shell).toContain('<div id="root"></div>');
+});
+
+test('the sitemap is well formed and every URL is a 200 page that is canonical to itself', async ({ request }) => {
+  const sitemap = await (await request.get('/sitemap.xml')).text();
+  expect(sitemap).toMatch(/^<\?xml version="1\.0" encoding="UTF-8"\?>\n<urlset xmlns="http:\/\/www\.sitemaps\.org\/schemas\/sitemap\/0\.9">\n( {2}<url><loc>https:\/\/www\.frogtype\.me\/[a-z0-9/-]*<\/loc><\/url>\n)+<\/urlset>\n$/);
+  const locs = [...sitemap.matchAll(/<loc>(.*?)<\/loc>/g)].map((m) => m[1]!);
+  expect(new Set(locs).size).toBe(locs.length);
+  expect(locs.length).toBe(28); // home, lessons, leaderboards, about, daily and 23 lessons
+  for (const loc of locs) {
+    const path = new URL(loc).pathname;
+    const res = await request.get(path === '/' ? '/' : `${path}/index.html`); // vercel.json maps the clean URL to this file
+    expect(res.status(), loc).toBe(200);
+    const html = await res.text();
+    expect(html, loc).toContain(`<link rel="canonical" href="${loc}" />`);
+    expect(html, loc).toContain(`<meta property="og:url" content="${loc}" />`);
+    expect(html, loc).not.toMatch(/noindex/);
+    expect(html.match(/<h1[ >]/g), loc).toHaveLength(1);
+  }
+});
+
+test('llms.txt lists the public pages and every lesson, and nothing private', async ({ request }) => {
+  const res = await request.get('/llms.txt');
+  expect(res.status()).toBe(200);
+  const text = await res.text();
+  expect(text).toMatch(/^# FrogType\n\n> /);
+  const sitemap = await (await request.get('/sitemap.xml')).text();
+  for (const [, loc] of sitemap.matchAll(/<loc>(.*?)<\/loc>/g)) expect(text).toContain(`](${loc})`);
+  expect(text).not.toMatch(/\/u\/|\/stats|\/profile|\/settings/);
+});
+
+test('the leaderboards page has exactly one slot for live rankings', async ({ request }) => {
+  const html = await (await request.get('/leaderboards/index.html')).text();
+  expect(html.split(MARKER)).toHaveLength(2);
+  expect(html.indexOf(MARKER)).toBeGreaterThan(html.indexOf('<h1'));
 });
 
 // Most AI crawlers don't run JavaScript: the raw HTML must carry each public page's heading, text and links.
@@ -37,6 +78,27 @@ test('public pages carry readable content and links without JavaScript', async (
 
   expect(await raw('/about/index.html')).toContain('FrogType is an independent project.');
   expect(await raw('/leaderboards/index.html')).toMatch(/<h1[^>]*>Typing leaderboards<\/h1>/);
+});
+
+test('every crawler user agent gets the same HTML as a browser', async ({ request }) => {
+  const agents = [
+    'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36',
+    'Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)',
+    'Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; bingbot/2.0; +http://www.bing.com/bingbot.htm)',
+    'Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko); compatible; OAI-SearchBot/1.3; +https://openai.com/searchbot',
+    'Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko); compatible; GPTBot/1.3; +https://openai.com/gptbot',
+    'Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko); compatible; ChatGPT-User/1.0; +https://openai.com/bot',
+    'Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; ClaudeBot/1.0; +claudebot@anthropic.com)',
+    'Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; PerplexityBot/1.0; +https://perplexity.ai/perplexitybot)',
+  ];
+  for (const path of ['/', '/about/index.html', '/lessons/home-1/index.html', '/robots.txt']) {
+    const bodies = await Promise.all(agents.map(async (ua) => (await request.get(path, { headers: { 'User-Agent': ua } })).text()));
+    expect(new Set(bodies).size, path).toBe(1);
+  }
+  const html = await (await request.get('/', { headers: { 'User-Agent': agents[4]! } })).text();
+  for (const asset of html.matchAll(/(?:src|href)="(\/assets\/[^"]+)"/g)) {
+    expect((await request.get(asset[1]!, { headers: { 'User-Agent': agents[4]! } })).status(), asset[1]).toBe(200);
+  }
 });
 
 test('the app replaces the prerendered content when it mounts', async ({ page }) => {
