@@ -8,6 +8,10 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 export const MARKER = '<!--leaderboard-rows-->';
+// Outside the build's output folder on purpose: Vercel serves a static file at a path before it applies rewrites, so a
+// dist/leaderboards/index.html would be served as-is at /leaderboards and this function would never run.
+export const templateFor = (outDir: string) => `${outDir}-server/leaderboards.html`;
+export const TEMPLATE = templateFor('dist');
 export const BOARDS = [
   ['time', 15], ['time', 30], ['time', 60], ['time', 120],
   ['words', 10], ['words', 25], ['words', 50], ['words', 100],
@@ -92,10 +96,9 @@ export async function buildPage(template: string, env: { url?: string; key?: str
   }
 }
 
-export async function GET(): Promise<Response> {
-  // vercel.json includeFiles ships this file with the function; the build writes it (vite.config.ts seoPages).
-  const template = await readFile(join(process.cwd(), 'dist/leaderboards/index.html'), 'utf8');
-  const { html, ttl } = await buildPage(template, { url: process.env.VITE_SUPABASE_URL, key: process.env.VITE_SUPABASE_ANON_KEY });
+/** The response for a template (also used by vite preview, vite.config.ts, so e2e runs this code path). */
+export async function respond(template: string, env = { url: process.env.VITE_SUPABASE_URL, key: process.env.VITE_SUPABASE_ANON_KEY }) {
+  const { html, ttl } = await buildPage(template, env);
   return new Response(html, {
     headers: {
       'Content-Type': 'text/html; charset=utf-8',
@@ -103,6 +106,11 @@ export async function GET(): Promise<Response> {
       'Vercel-CDN-Cache-Control': `max-age=${ttl}, stale-while-revalidate=600`,
     },
   });
+}
+
+export async function GET(): Promise<Response> {
+  // vercel.json includeFiles ships this file with the function; the build writes it (vite.config.ts seoPages).
+  return respond(await readFile(join(process.cwd(), TEMPLATE), 'utf8'));
 }
 
 export const HEAD = GET;

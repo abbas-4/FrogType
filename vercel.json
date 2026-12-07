@@ -20,7 +20,7 @@
     { "source": "/:page(stats|achievements|profile|settings|reset-password|signin|signup)", "destination": "/app.html" }
   ],
   "functions": {
-    "api/leaderboards.ts": { "includeFiles": "dist/leaderboards/index.html", "maxDuration": 10 }
+    "api/leaderboards.ts": { "includeFiles": "dist-server/leaderboards.html", "maxDuration": 10 }
   },
   "headers": [
     {

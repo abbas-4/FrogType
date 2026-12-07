@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
-import { MARKER } from '../api/leaderboards';
+import { readFileSync } from 'node:fs';
+import { MARKER, TEMPLATE } from '../api/leaderboards';
 
 // vite.config.ts seoPages writes these at build time; vercel.json serves them (see tests/hosting-config.test.ts).
 test('the build writes per-page heads, a full sitemap and a noindex 404 page', async ({ request }) => {
@@ -32,7 +33,8 @@ test('the sitemap is well formed and every URL is a 200 page that is canonical t
   expect(locs.length).toBe(28); // home, lessons, leaderboards, about, daily and 23 lessons
   for (const loc of locs) {
     const path = new URL(loc).pathname;
-    const res = await request.get(path === '/' ? '/' : `${path}/index.html`); // vercel.json maps the clean URL to this file
+    // vercel.json maps the clean URL to this file, or to the function for /leaderboards (mirrored by vite preview)
+    const res = await request.get(path === '/' || path === '/leaderboards' ? path : `${path}/index.html`);
     expect(res.status(), loc).toBe(200);
     const html = await res.text();
     expect(html, loc).toContain(`<link rel="canonical" href="${loc}" />`);
@@ -52,10 +54,15 @@ test('llms.txt lists the public pages and every lesson, and nothing private', as
   expect(text).not.toMatch(/\/u\/|\/stats|\/profile|\/settings/);
 });
 
-test('the leaderboards page has exactly one slot for live rankings', async ({ request }) => {
-  const html = await (await request.get('/leaderboards/index.html')).text();
+test('the leaderboards page has exactly one slot for live rankings, and is served by the function', async ({ request }) => {
+  const html = readFileSync(TEMPLATE, 'utf8');
   expect(html.split(MARKER)).toHaveLength(2);
   expect(html.indexOf(MARKER)).toBeGreaterThan(html.indexOf('<h1'));
+  // This suite builds with no Supabase, so the function serves the page as built
+  const res = await request.get('/leaderboards');
+  expect(res.headers()['vercel-cdn-cache-control']).toBe('max-age=60, stale-while-revalidate=600');
+  expect(res.headers()['x-frame-options']).toBe('DENY');
+  expect(await res.text()).toBe(html);
 });
 
 // Most AI crawlers don't run JavaScript: the raw HTML must carry each public page's heading, text and links.
@@ -77,7 +84,7 @@ test('public pages carry readable content and links without JavaScript', async (
   expect(lesson).toContain('Goal: 15 WPM at 92% accuracy');
 
   expect(await raw('/about/index.html')).toContain('FrogType is an independent project.');
-  expect(await raw('/leaderboards/index.html')).toMatch(/<h1[^>]*>Typing leaderboards<\/h1>/);
+  expect(await raw('/leaderboards')).toMatch(/<h1[^>]*>Typing leaderboards<\/h1>/);
 });
 
 test('every crawler user agent gets the same HTML as a browser', async ({ request }) => {
@@ -91,7 +98,7 @@ test('every crawler user agent gets the same HTML as a browser', async ({ reques
     'Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; ClaudeBot/1.0; +claudebot@anthropic.com)',
     'Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; PerplexityBot/1.0; +https://perplexity.ai/perplexitybot)',
   ];
-  for (const path of ['/', '/about/index.html', '/lessons/home-1/index.html', '/robots.txt']) {
+  for (const path of ['/', '/about/index.html', '/lessons/home-1/index.html', '/leaderboards', '/robots.txt']) {
     const bodies = await Promise.all(agents.map(async (ua) => (await request.get(path, { headers: { 'User-Agent': ua } })).text()));
     expect(new Set(bodies).size, path).toBe(1);
   }

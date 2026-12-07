@@ -5,6 +5,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { TEMPLATE } from '../api/leaderboards';
 
 const config = JSON.parse(readFileSync(resolve(__dirname, '../vercel.json'), 'utf8')) as {
   redirects: { source: string; has?: { value: string }[]; destination: string; permanent?: boolean }[];
@@ -32,7 +33,9 @@ describe('vercel.json', () => {
     expect(config.rewrites).toContainEqual({ source: '/lessons/:id', destination: '/lessons/:id/index.html' });
     // /leaderboards is the same page with live rankings written in (api/leaderboards.ts), which needs the built page shipped with it
     expect(config.rewrites).toContainEqual({ source: '/leaderboards', destination: '/api/leaderboards' });
-    expect(config.functions['api/leaderboards.ts']?.includeFiles).toBe('dist/leaderboards/index.html');
+    // Vercel serves a static file before applying rewrites: a template under dist/ at that path would shadow the function.
+    expect(config.functions['api/leaderboards.ts']?.includeFiles).toBe(TEMPLATE);
+    expect(TEMPLATE.startsWith('dist/')).toBe(false);
   });
 
   it('serves private, per-visitor routes the noindex shell, never the homepage', () => {

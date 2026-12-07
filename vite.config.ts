@@ -2,11 +2,11 @@ import { defineConfig, loadEnv, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 
 import { categories, lessons } from './src/domain/lessons.ts';
 import { aboutIntro, aboutSections } from './src/domain/about.ts';
-import { MARKER as LEADERBOARD_MARKER } from './api/leaderboards.ts';
+import { MARKER as LEADERBOARD_MARKER, respond as leaderboardsResponse, templateFor } from './api/leaderboards.ts';
 
 const SITE = 'https://www.frogtype.me/';
 const HOME_TITLE = 'FrogType – Free Online Typing Test &amp; Practice';
@@ -154,8 +154,10 @@ function seoPages(): Plugin {
           if (!out.includes(from)) throw new Error(`frogtype-seo-pages: "${from}" not found in index.html`);
           out = out.replaceAll(from, to);
         }
-        mkdirSync(join(dir, page.path), { recursive: true });
-        writeFileSync(join(dir, page.path, 'index.html'), withBody(out, page.body));
+        // /leaderboards is served by api/leaderboards.ts, which reads its page from outside the output folder (see templateFor)
+        const file = page.path === 'leaderboards' ? templateFor(dir) : join(dir, page.path, 'index.html');
+        mkdirSync(dirname(file), { recursive: true });
+        writeFileSync(file, withBody(out, page.body));
       }
 
       const urls = ['', ...SEO_PAGES.map((p) => p.path)].map((p) => `  <url><loc>${SITE}${p}</loc></url>`);
@@ -227,8 +229,25 @@ export default defineConfig(({ mode }) => {
     transformIndexHtml: (html) =>
       html.replace('<meta charset="UTF-8" />', `<meta charset="UTF-8" />\n    <meta http-equiv="Content-Security-Policy" content="${policy.meta}" />`),
   };
+  // vite preview mirrors vercel.json's /leaderboards rewrite to the function, so e2e exercises the same code.
+  const leaderboardsPreview: Plugin = {
+    name: 'frogtype-leaderboards-preview',
+    configurePreviewServer(server) {
+      const template = templateFor(resolve(server.config.root, server.config.build.outDir));
+      server.middlewares.use((req, res, next) => {
+        if (req.url?.split('?')[0] !== '/leaderboards') return next();
+        leaderboardsResponse(readFileSync(template, 'utf8'))
+          .then(async (r) => {
+            // this runs before vite's preview.headers middleware, so add them here
+            res.writeHead(r.status, { ...policy.headers, ...Object.fromEntries(r.headers) });
+            res.end(await r.text());
+          })
+          .catch(next);
+      });
+    },
+  };
   return {
-    plugins: [react(), tailwindcss(), cspMeta, seoPages()],
+    plugins: [react(), tailwindcss(), cspMeta, seoPages(), leaderboardsPreview],
     preview: { headers: policy.headers },
     test: {
       environment: 'jsdom',

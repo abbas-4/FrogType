@@ -13,3 +13,5 @@ supabase/.temp
 supabase/.branches
 *.tsbuildinfo
 dist-online
+dist-server
+dist-online-server
