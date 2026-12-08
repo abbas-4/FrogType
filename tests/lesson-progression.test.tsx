@@ -46,12 +46,12 @@ describe('lesson progression', { timeout: 20_000 }, () => {
     await finish(user, 'beginner-1');
 
     await user.click(screen.getByRole('button', { name: 'Next test' }));
-    expect(screen.getByRole('heading')).toHaveTextContent(lesson('beginner-2').title);
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(lesson('beginner-2').title);
     expect(screen.getByTestId('progress')).toHaveTextContent(`0/${lesson('beginner-2').text.split(' ').length}`);
     await finish(user, 'beginner-2');
 
     await user.click(screen.getByRole('button', { name: 'Next test' }));
-    expect(screen.getByRole('heading')).toHaveTextContent(lesson('beginner-3').title);
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(lesson('beginner-3').title);
     expect(shown()).toBe(lesson('beginner-3').text.replaceAll(' ', ''));
 
     const p = progressStore.get();
@@ -80,14 +80,14 @@ describe('lesson progression', { timeout: 20_000 }, () => {
     const user = setup('beginner-3');
     await finish(user, 'beginner-3');
     await user.click(screen.getByRole('button', { name: 'Next test' }));
-    expect(screen.getByRole('heading')).toHaveTextContent(lesson('home-1').title);
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(lesson('home-1').title);
   });
 
   it('Repeat restarts the same lesson and never awards lesson XP twice', async () => {
     const user = setup('beginner-1');
     await finish(user, 'beginner-1');
     await user.click(screen.getByRole('button', { name: 'Restart test' }));
-    expect(screen.getByRole('heading')).toHaveTextContent(lesson('beginner-1').title);
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(lesson('beginner-1').title);
     expect(screen.getByTestId('progress')).toHaveTextContent('0/');
     await finish(user, 'beginner-1');
 
