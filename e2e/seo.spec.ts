@@ -82,6 +82,7 @@ test('public pages carry readable content and links without JavaScript', async (
   expect(lesson).toMatch(/<h1[^>]*>Left hand home<\/h1>/);
   expect(lesson).toContain('asdf fdsa sad dad');
   expect(lesson).toContain('Goal: 15 WPM at 92% accuracy');
+  expect(lesson).toContain('<h2>How to practise</h2><p>Your left fingers rest on A S D F');
 
   expect(await raw('/about/index.html')).toContain('FrogType is an independent project.');
   expect(await raw('/leaderboards')).toMatch(/<h1[^>]*>Typing leaderboards<\/h1>/);
