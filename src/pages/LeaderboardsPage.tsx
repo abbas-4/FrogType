@@ -82,13 +82,7 @@ export default function LeaderboardsPage() {
                         <tr key={`${r.rank}-${r.username}`} className={r.username === auth.profile?.username ? 'text-brand' : ''}>
                           <td className="py-2 pr-4 text-sub">{r.rank}</td>
                           <td className="py-2 pr-4">
-                            {r.seeded ? (
-                              <>
-                                {r.username} <span className="text-xs text-sub">(demo)</span>
-                              </>
-                            ) : (
-                              <Link to={`/u/${r.username}`} className="hover:underline">{r.username}</Link>
-                            )}
+                            <Link to={`/u/${r.username}`} className="hover:underline">{r.username}</Link>
                           </td>
                           <td className="py-2 pr-4">{Number(r.wpm).toFixed(1)}</td>
                           <td className="py-2 pr-4">{Number(r.accuracy).toFixed(1)}%</td>
@@ -99,7 +93,6 @@ export default function LeaderboardsPage() {
                       ))}
                     </tbody>
                   </table>
-                  {rows.some((r) => r.seeded) && <p className="mt-3 text-xs text-sub">Rows marked (demo) are sample results, not real players.</p>}
                 </div>
               )}
             </Card>

@@ -1,4 +1,4 @@
-import { defineConfig, loadEnv, type Plugin } from 'vite';
+import { defineConfig, loadEnv, type Connect, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -7,6 +7,7 @@ import { dirname, join, resolve } from 'node:path';
 import { categories, lessons } from './src/domain/lessons.ts';
 import { aboutIntro, aboutSections } from './src/domain/about.ts';
 import { MARKER as LEADERBOARD_MARKER, respond as leaderboardsResponse, templateFor } from './api/leaderboards.ts';
+import { respond as playersResponse } from './api/players.ts';
 
 const SITE = 'https://www.frogtype.me/';
 const HOME_TITLE = 'FrogType – Free Online Typing Test &amp; Practice';
@@ -230,11 +231,25 @@ export default defineConfig(({ mode }) => {
     transformIndexHtml: (html) =>
       html.replace('<meta charset="UTF-8" />', `<meta charset="UTF-8" />\n    <meta http-equiv="Content-Security-Policy" content="${policy.meta}" />`),
   };
+  // /api/players runs the Vercel function's code in dev and preview, so the app and e2e see the same extra rows.
+  const playersApi: Connect.NextHandleFunction = (req, res, next) => {
+    if (req.url?.split('?')[0] !== '/api/players') return next();
+    playersResponse(new URL(req.url, 'http://localhost'), { url: env.VITE_SUPABASE_URL, key: env.VITE_SUPABASE_ANON_KEY })
+      .then(async (r) => {
+        res.writeHead(r.status, Object.fromEntries(r.headers));
+        res.end(await r.text());
+      })
+      .catch(next);
+  };
   // vite preview mirrors vercel.json's /leaderboards rewrite to the function, so e2e exercises the same code.
   const leaderboardsPreview: Plugin = {
     name: 'frogtype-leaderboards-preview',
+    configureServer(server) {
+      server.middlewares.use(playersApi);
+    },
     configurePreviewServer(server) {
       const template = templateFor(resolve(server.config.root, server.config.build.outDir));
+      server.middlewares.use(playersApi);
       server.middlewares.use((req, res, next) => {
         if (req.url?.split('?')[0] !== '/leaderboards') return next();
         leaderboardsResponse(readFileSync(template, 'utf8'))

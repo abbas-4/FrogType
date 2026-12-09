@@ -2,8 +2,8 @@
 // rankings written in, so crawlers that don't run JavaScript can read them. The browser app replaces this HTML on mount.
 //
 // Data comes only from the public get_leaderboard RPC with the anon key, exactly what any visitor's browser calls: it
-// returns verified entries of players with show_on_leaderboard on, and no IDs or private fields. Seeded demo rows are
-// added in the browser (src/data/seededLeaderboard.ts) and never reach this file.
+// returns verified entries of players with show_on_leaderboard on, and no IDs or private fields. Rows from
+// api/players.ts are added only in the app and never reach this page.
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
@@ -35,7 +35,7 @@ export interface Board {
 const esc = (s: string) =>
   s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&#39;');
 
-/** Keeps the five public fields of well-formed rows; anything malformed, or flagged as a demo row, is dropped. */
+/** Keeps the five public fields of well-formed rows; anything malformed, or flagged as seeded, is dropped. */
 export function cleanRows(data: unknown): Row[] {
   if (!Array.isArray(data)) throw new Error('get_leaderboard did not return a list');
   return data.flatMap((r: Record<string, unknown> | null) => {
@@ -62,7 +62,7 @@ export function renderBoards(boards: Board[], now: Date): string {
     return `<section><h2>${name}</h2><table><caption>Top ${LIMIT} verified results, ${name}</caption><thead><tr><th scope="col">Rank</th><th scope="col">Player</th><th scope="col">WPM</th><th scope="col">Accuracy</th><th scope="col">Date</th></tr></thead><tbody>${body}</tbody></table></section>`;
   });
   const updated = now.toISOString();
-  return `<p>Top ${LIMIT} verified results from real players for each test mode, updated <time datetime="${updated}">${updated.slice(0, 16).replace('T', ' ')} UTC</time>. Sample (demo) rows shown in the app are not included.</p>${sections.join('')}`;
+  return `<p>Top ${LIMIT} verified results from real players for each test mode, updated <time datetime="${updated}">${updated.slice(0, 16).replace('T', ' ')} UTC</time>.</p>${sections.join('')}`;
 }
 
 export async function loadBoards(url: string | undefined, key: string | undefined, fetchImpl: typeof fetch = fetch): Promise<Board[]> {

@@ -2,7 +2,6 @@ import { chooseSessionPersistence, errorMessage, requireClient, setRememberSessi
 import { pushToast } from '../state/toasts';
 import { BIO_MAX, isAvatar, normalizeBio, type AvatarKey } from '../domain/avatars';
 import { expectSignOut } from '../state/signOutIntent';
-import { withSeededRows } from '../data/seededLeaderboard';
 
 export interface LeaderboardRow {
   rank: number;
@@ -13,15 +12,35 @@ export interface LeaderboardRow {
   mode2: number;
   duration_ms: number;
   created_at: string;
-  /** demo entry from data/seededLeaderboard.ts, not a real account */
-  seeded?: true;
 }
 
 export async function getLeaderboard(scope: 'global' | 'friends', mode: 'time' | 'words', mode2: number): Promise<LeaderboardRow[]> {
   const { data, error } = await requireClient().rpc('get_leaderboard', { p_scope: scope, p_mode: mode, p_mode2: mode2, p_limit: 50 });
   if (error) throw error;
   const rows = (data ?? []) as LeaderboardRow[];
-  return scope === 'global' ? withSeededRows(rows, mode, mode2) : rows;
+  return scope === 'global' ? mergeRows(rows, await fromPlayersApi<LeaderboardRow[]>(`mode=${mode}&mode2=${mode2}`, [])) : rows;
+}
+
+/**
+ * Adds /api/players rows to the real ones in the server's order. The sort is stable and both lists arrive sorted by
+ * wpm desc then oldest first, so real rows stay ahead on ties. A name a real row already uses is dropped.
+ */
+export function mergeRows(real: LeaderboardRow[], extra: LeaderboardRow[], limit = 50): LeaderboardRow[] {
+  const taken = new Set(real.map((r) => r.username.toLowerCase()));
+  return [...real, ...extra.filter((r) => !taken.has(r.username.toLowerCase()))]
+    .sort((a, b) => Number(b.wpm) - Number(a.wpm))
+    .slice(0, limit)
+    .map((r, i) => ({ ...r, rank: i + 1 }));
+}
+
+/** Any failure (offline, local dev without functions, HTML fallback) means nothing extra, never an error. */
+async function fromPlayersApi<T>(query: string, fallback: T): Promise<T> {
+  try {
+    const res = await fetch(`/api/players?${query}`);
+    return res.ok ? ((await res.json()) as T) ?? fallback : fallback;
+  } catch {
+    return fallback;
+  }
 }
 
 export interface Friend {
@@ -68,7 +87,7 @@ export interface PublicProfile {
 export async function getPublicProfile(username: string): Promise<PublicProfile | null> {
   const { data, error } = await requireClient().rpc('get_public_profile', { p_username: username });
   if (error) throw error;
-  return (data as PublicProfile | null) ?? null;
+  return (data as PublicProfile | null) ?? fromPlayersApi<PublicProfile | null>(`username=${encodeURIComponent(username)}`, null);
 }
 
 export const USERNAME_RE = /^[a-zA-Z0-9_]{3,20}$/;

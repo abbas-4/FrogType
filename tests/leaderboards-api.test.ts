@@ -17,7 +17,7 @@ describe('cleanRows', () => {
     ]);
   });
 
-  it('drops demo rows and malformed rows instead of rendering them', () => {
+  it('drops seeded rows and malformed rows instead of rendering them', () => {
     const rows = cleanRows([row({ seeded: true }), row({ wpm: 'NaN' }), row({ username: 42 }), row({ created_at: 'not a date' }), null, 'x', row({ username: 'ok' })]);
     expect(rows.map((r) => r.username)).toEqual(['ok']);
   });
@@ -36,13 +36,13 @@ describe('renderBoards', () => {
     expect(html).toContain('&lt;script&gt;alert(1)&lt;/script&gt;&quot;&#39; onmouseover=x &amp;amp;');
   });
 
-  it('renders an accessible table per board and says demo rows are excluded', () => {
+  it('renders an accessible table per board without demo or sample wording', () => {
     const html = renderBoards([{ mode: 'time', mode2: 60, rows: cleanRows([row()]) }, { mode: 'words', mode2: 10, rows: [] }], NOW);
     expect(html).toContain('<h2>time 60</h2>');
     expect(html).toContain('<th scope="col">Player</th>');
     expect(html).toContain('<td>real_player</td><td>88.3</td><td>97.5%</td>');
     expect(html).toContain('<h2>words 10</h2><p>No verified results yet.</p>');
-    expect(html).toContain('Sample (demo) rows shown in the app are not included.');
+    expect(html).not.toMatch(/demo|sample/i);
   });
 });
 
