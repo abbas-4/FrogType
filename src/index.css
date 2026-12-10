@@ -9,6 +9,9 @@
   --color-text: var(--ft-text);
   --color-sub: var(--ft-sub);
   --color-error: var(--ft-error);
+  --color-gold: var(--ft-gold);
+  --color-silver: var(--ft-silver);
+  --color-bronze: var(--ft-bronze);
   --animate-fade-in: fade-in 180ms ease-out;
 }
 
@@ -27,6 +30,9 @@
   --ft-text: #eef0f0;
   --ft-sub: #858e93;
   --ft-error: #e5525e;
+  --ft-gold: #e2b714;
+  --ft-silver: #c9d0d8;
+  --ft-bronze: #d08a52;
   color-scheme: dark;
 }
 
@@ -51,6 +57,9 @@
   --ft-text: #18181b;
   --ft-sub: #6b6b73;
   --ft-error: #dc2626;
+  --ft-gold: #a16207;
+  --ft-silver: #5f6670;
+  --ft-bronze: #9a4f1c;
   color-scheme: light;
 }
 
