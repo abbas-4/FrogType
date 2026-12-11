@@ -44,6 +44,7 @@ export default function LessonPlayerPage() {
       {/* keyed by lesson: Next must start a fresh player (state, result, completion guard), never the previous lesson */}
       <TypingTest
         key={lesson.id}
+        keyboard
         source={{ kind: 'fixed', words, editable: true }}
         sourceKey={lesson.id}
         meta={meta}

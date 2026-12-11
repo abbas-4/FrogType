@@ -5,7 +5,7 @@ import { Button, Card, PageTitle } from '../components/ui';
 import { analyze } from '../domain/analysis';
 import { dailyChallenge } from '../domain/daily';
 import { utcDay } from '../domain/dates';
-import { categories, lessons } from '../domain/lessons';
+import { categories, lessons, type LessonCategory } from '../domain/lessons';
 import { XP } from '../domain/progression';
 import { calcStreaks } from '../domain/streaks';
 import { useProgress } from '../state/store';
@@ -16,10 +16,27 @@ export default function LessonsPage() {
   const navigate = useNavigate();
   const analysis = useMemo(() => analyze(progress.history), [progress.history]);
   const done = lessons.filter((l) => progress.lessons[l.id]?.completed).length;
+  const upNext = lessons.find((l) => !progress.lessons[l.id]?.completed);
 
   return (
     <div>
-      <PageTitle sub={`${done} of ${lessons.length} lessons passed`}>Lessons</PageTitle>
+      <PageTitle
+        sub={
+          <>
+            {done} of {lessons.length} lessons passed
+            {upNext && (
+              <>
+                {' · '}
+                <Link to={`/lessons/${upNext.id}`} className="text-brand hover:underline">
+                  {done ? 'Continue' : 'Start'}: {upNext.title} <ArrowRight size={14} className="inline" aria-hidden />
+                </Link>
+              </>
+            )}
+          </>
+        }
+      >
+        Lessons
+      </PageTitle>
       <div className="mb-6 h-2 overflow-hidden rounded-full bg-surface" role="progressbar" aria-valuenow={done} aria-valuemin={0} aria-valuemax={lessons.length} aria-label="Lessons passed">
         <div className="h-full bg-brand" style={{ width: `${(done / lessons.length) * 100}%` }} />
       </div>
@@ -81,46 +98,69 @@ export default function LessonsPage() {
         </Card>
       </div>
 
-      <div className="space-y-8">
-        {categories.map((cat, i) => (
-          <section key={cat.id} aria-labelledby={`cat-${cat.id}`}>
-            <h2 id={`cat-${cat.id}`} className="text-lg font-medium text-text">
-              <span className="mr-2 text-sub tabular-nums">{i + 1}.</span>
-              {cat.title}
+      <div className="space-y-12">
+        {levels.map((level) => (
+          <section key={level} aria-labelledby={`level-${level}`} className="space-y-8">
+            <h2 id={`level-${level}`} className="border-b border-surface-2 pb-2 text-sm font-medium uppercase tracking-wider text-sub">
+              {level}
             </h2>
-            <ul className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              {lessons
-                .filter((l) => l.category === cat.id)
-                .map((l) => {
-                  const p = progress.lessons[l.id];
-                  return (
-                    <li key={l.id}>
-                      <Link
-                        to={`/lessons/${l.id}`}
-                        data-completed={p?.completed || undefined}
-                        className={`flex h-full flex-col rounded-lg p-4 transition-colors ${
-                          p?.completed ? 'bg-brand/10 ring-1 ring-inset ring-brand/50 hover:bg-brand/15' : 'bg-surface hover:bg-surface-2'
-                        }`}
-                      >
-                        <span className="flex items-center justify-between gap-2">
-                          <span className="font-medium text-text">{l.title}</span>
-                          {p?.completed ? <CheckCircle2 size={18} className="text-brand" aria-label="Passed" /> : <Circle size={18} className="text-sub" aria-label="Not passed" />}
-                        </span>
-                        <span className="mt-auto pt-3 text-xs text-sub">
-                          target {l.targetWpm} wpm · {l.targetAccuracy}%
-                          {p && ` · best ${Math.round(p.bestWpm)} wpm${p.attempts > 1 && p.bestWpm > p.firstWpm ? ` (+${Math.round(p.bestWpm - p.firstWpm)})` : ''}`}
-                        </span>
-                      </Link>
-                    </li>
-                  );
-                })}
-            </ul>
+            {categories
+              .filter((c) => c.level === level)
+              .map((cat) => (
+                <CategorySection key={cat.id} category={cat} lessonProgress={progress.lessons} />
+              ))}
           </section>
         ))}
       </div>
     </div>
   );
 }
+
+function CategorySection({ category, lessonProgress }: { category: LessonCategory; lessonProgress: Progress['lessons'] }) {
+  const inCat = lessons.filter((l) => l.category === category.id);
+  const passed = inCat.filter((l) => lessonProgress[l.id]?.completed).length;
+  return (
+    <section aria-labelledby={`cat-${category.id}`}>
+      <div className="flex items-baseline justify-between gap-3">
+        <h3 id={`cat-${category.id}`} className="text-lg font-medium text-text">
+          <span className="mr-2 text-sub tabular-nums">{categories.indexOf(category) + 1}.</span>
+          {category.title}
+        </h3>
+        <span className={`text-sm tabular-nums ${passed === inCat.length ? 'text-brand' : 'text-sub'}`}>
+          {passed}/{inCat.length}
+          <span className="sr-only"> passed</span>
+        </span>
+      </div>
+      <ul className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        {inCat.map((l) => {
+          const p = lessonProgress[l.id];
+          return (
+            <li key={l.id}>
+              <Link
+                to={`/lessons/${l.id}`}
+                data-completed={p?.completed || undefined}
+                className={`flex h-full flex-col rounded-lg p-4 transition-colors ${
+                  p?.completed ? 'bg-brand/10 ring-1 ring-inset ring-brand/50 hover:bg-brand/15' : 'bg-surface hover:bg-surface-2'
+                }`}
+              >
+                <span className="flex items-center justify-between gap-2">
+                  <span className="font-medium text-text">{l.title}</span>
+                  {p?.completed ? <CheckCircle2 size={18} className="text-brand" aria-label="Passed" /> : <Circle size={18} className="text-sub" aria-label="Not passed" />}
+                </span>
+                <span className="mt-auto pt-3 text-xs text-sub">
+                  target {l.targetWpm} wpm · {l.targetAccuracy}%
+                  {p && ` · best ${Math.round(p.bestWpm)} wpm${p.attempts > 1 && p.bestWpm > p.firstWpm ? ` (+${Math.round(p.bestWpm - p.firstWpm)})` : ''}`}
+                </span>
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
+const levels = [...new Set(categories.map((c) => c.level))];
 
 /** Ticks every 30s so the countdown and the UTC day roll over without a reload. */
 function useNow() {

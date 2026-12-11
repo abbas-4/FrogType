@@ -6,6 +6,7 @@ export type SoundMode = 'off' | 'click' | 'soft';
 export type ThemeName = 'frog' | 'swamp' | 'lily';
 export type FontFamily = 'mono' | 'sans' | 'serif';
 export type ReducedMotion = 'system' | 'on' | 'off';
+export type KeyboardMode = 'full' | 'compact' | 'off';
 
 export interface Settings {
   theme: ThemeName;
@@ -22,6 +23,10 @@ export interface Settings {
   language: Language;
   reducedMotion: ReducedMotion;
   showLiveWpm: boolean;
+  /** on-screen keyboard in lessons */
+  keyboard: KeyboardMode;
+  /** finger guide and hand shading on that keyboard */
+  fingerGuide: boolean;
 }
 
 /** One second of a test. */

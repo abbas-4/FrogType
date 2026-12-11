@@ -27,7 +27,7 @@ function setup(id: string) {
 
 async function finish(user: ReturnType<typeof userEvent.setup>, id: string) {
   expect(shown()).toBe(lesson(id).text.replaceAll(' ', ''));
-  await user.type(screen.getByTestId('typing-input'), lesson(id).text);
+  await user.type(screen.getByTestId('typing-input'), lesson(id).text.replace(/[{[]/g, '$&$&')); // user-event reads { and [ as key names; doubled, they type literally
   await screen.findByTestId('results');
 }
 
@@ -42,25 +42,26 @@ afterEach(() => vi.restoreAllMocks());
 
 describe('lesson progression', { timeout: 20_000 }, () => {
   it('Next loads the next lesson each time, never the same one', async () => {
-    const user = setup('beginner-1');
-    await finish(user, 'beginner-1');
+    const [first, second, third] = lessons.map((l) => l.id) as [string, string, string];
+    const user = setup(first);
+    await finish(user, first);
 
     await user.click(screen.getByRole('button', { name: 'Next test' }));
-    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(lesson('beginner-2').title);
-    expect(screen.getByTestId('progress')).toHaveTextContent(`0/${lesson('beginner-2').text.split(' ').length}`);
-    await finish(user, 'beginner-2');
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(lesson(second).title);
+    expect(screen.getByTestId('progress')).toHaveTextContent(`0/${lesson(second).text.split(' ').length}`);
+    await finish(user, second);
 
     await user.click(screen.getByRole('button', { name: 'Next test' }));
-    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(lesson('beginner-3').title);
-    expect(shown()).toBe(lesson('beginner-3').text.replaceAll(' ', ''));
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(lesson(third).title);
+    expect(shown()).toBe(lesson(third).text.replaceAll(' ', ''));
 
     const p = progressStore.get();
-    expect(p.lessons['beginner-1']).toMatchObject({ attempts: 1, completed: true });
-    expect(p.lessons['beginner-2']).toMatchObject({ attempts: 1, completed: true });
-    expect(p.lessons['beginner-3']).toBeUndefined();
+    expect(p.lessons[first]).toMatchObject({ attempts: 1, completed: true });
+    expect(p.lessons[second]).toMatchObject({ attempts: 1, completed: true });
+    expect(p.lessons[third]).toBeUndefined();
     expect(p.history).toHaveLength(2);
-    expect(lessonXp('beginner-1')).toBe(1);
-    expect(lessonXp('beginner-2')).toBe(1);
+    expect(lessonXp(first)).toBe(1);
+    expect(lessonXp(second)).toBe(1);
 
     // reload: a fresh load from storage has the same progress and XP
     const reloaded = loadProgress(null);
@@ -119,10 +120,48 @@ describe('lesson progression', { timeout: 20_000 }, () => {
       </MemoryRouter>,
     );
     for (const l of lessons) {
-      const card = screen.getByRole('link', { name: new RegExp(`^${l.title}`) });
+      const card = screen.getByRole('link', { name: new RegExp(`^${l.title.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`) });
       if (doneIds.includes(l.id)) expect(card).toHaveAttribute('data-completed', 'true');
       else expect(card).not.toHaveAttribute('data-completed');
     }
+  });
+});
+
+describe('lessons page', () => {
+  const done = { attempts: 1, bestWpm: 30, bestAccuracy: 99, completed: true, firstWpm: 30, lastAt: '' };
+  const renderWith = (ids: string[]) => {
+    progressStore.set({ ...progressStore.get(), lessons: Object.fromEntries(ids.map((id) => [id, done])) });
+    return render(
+      <MemoryRouter>
+        <LessonsPage />
+      </MemoryRouter>,
+    );
+  };
+
+  it('groups every category under its level', () => {
+    renderWith([]);
+    expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual(expect.arrayContaining(['Beginner', 'Intermediate', 'Advanced']));
+    for (const c of categories) {
+      const section = screen.getByRole('region', { name: new RegExp(c.title) });
+      expect(within(section).getAllByRole('link')).toHaveLength(lessons.filter((l) => l.category === c.id).length);
+    }
+  });
+
+  it('points to the first lesson not yet passed, and counts passes per category', () => {
+    const { unmount } = renderWith([]);
+    expect(screen.getByRole('link', { name: `Start: ${lessons[0]!.title}` })).toHaveAttribute('href', `/lessons/${lessons[0]!.id}`);
+    unmount();
+
+    renderWith([lessons[0]!.id, lessons[1]!.id]);
+    expect(screen.getByRole('link', { name: `Continue: ${lessons[2]!.title}` })).toHaveAttribute('href', `/lessons/${lessons[2]!.id}`);
+    const beginner = screen.getByRole('region', { name: /Beginner fundamentals/ });
+    expect(beginner).toHaveTextContent(`2/${lessons.filter((l) => l.category === 'beginner').length} passed`);
+  });
+
+  it('offers no Continue link once every lesson is passed', () => {
+    renderWith(lessons.map((l) => l.id));
+    expect(screen.getByText(`${lessons.length} of ${lessons.length} lessons passed`)).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /^(Continue|Start):/ })).toBeNull();
   });
 });
 

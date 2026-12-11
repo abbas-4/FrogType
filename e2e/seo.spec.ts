@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { MARKER, TEMPLATE } from '../api/leaderboards';
+import { lessons } from '../src/domain/lessons';
 
 // vite.config.ts seoPages writes these at build time; vercel.json serves them (see tests/hosting-config.test.ts).
 test('the build writes per-page heads, a full sitemap and a noindex 404 page', async ({ request }) => {
@@ -30,7 +31,7 @@ test('the sitemap is well formed and every URL is a 200 page that is canonical t
   expect(sitemap).toMatch(/^<\?xml version="1\.0" encoding="UTF-8"\?>\n<urlset xmlns="http:\/\/www\.sitemaps\.org\/schemas\/sitemap\/0\.9">\n( {2}<url><loc>https:\/\/www\.frogtype\.me\/[a-z0-9/-]*<\/loc><\/url>\n)+<\/urlset>\n$/);
   const locs = [...sitemap.matchAll(/<loc>(.*?)<\/loc>/g)].map((m) => m[1]!);
   expect(new Set(locs).size).toBe(locs.length);
-  expect(locs.length).toBe(28); // home, lessons, leaderboards, about, daily and 23 lessons
+  expect(locs.length).toBe(5 + lessons.length); // home, lessons, leaderboards, about, daily and every lesson
   for (const loc of locs) {
     const path = new URL(loc).pathname;
     // vercel.json maps the clean URL to this file, or to the function for /leaderboards (mirrored by vite preview)
