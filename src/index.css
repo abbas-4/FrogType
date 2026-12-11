@@ -13,6 +13,13 @@
   --color-silver: var(--ft-silver);
   --color-bronze: var(--ft-bronze);
   --animate-fade-in: fade-in 180ms ease-out;
+  --animate-key-flash: key-flash 260ms ease-out forwards;
+}
+
+/* lesson keyboard: a key lights up when pressed, then fades */
+@keyframes key-flash {
+  from { opacity: 1; }
+  to { opacity: 0; }
 }
 
 @keyframes fade-in {

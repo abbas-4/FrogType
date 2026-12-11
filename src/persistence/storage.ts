@@ -28,6 +28,8 @@ export const defaultSettings: Settings = {
   language: 'english',
   reducedMotion: 'system',
   showLiveWpm: true,
+  keyboard: 'full',
+  fingerGuide: true,
 };
 
 export const emptyProgress = (): Progress => ({
@@ -66,6 +68,8 @@ export function sanitizeSettings(raw: unknown): Settings {
     language: oneOf(r.language, ['english', 'spanish', 'german'], d.language),
     reducedMotion: oneOf(r.reducedMotion, ['system', 'on', 'off'], d.reducedMotion),
     showLiveWpm: bool(r.showLiveWpm, d.showLiveWpm),
+    keyboard: oneOf(r.keyboard, ['full', 'compact', 'off'], d.keyboard),
+    fingerGuide: bool(r.fingerGuide, d.fingerGuide),
   };
 }
 

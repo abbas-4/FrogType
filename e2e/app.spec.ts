@@ -145,6 +145,35 @@ test('passing a lesson marks it complete and awards XP', async ({ page }) => {
   await expect(page.getByRole('link', { name: /Left hand home/ })).toHaveAttribute('data-completed', 'true');
 });
 
+test('the lesson keyboard lights the next key, flags mistakes, and fits a phone', async ({ page }) => {
+  await page.goto('/lessons/caps-1');
+  const text = (await wordsOnScreen(page)).join(' ');
+  const lit = page.locator('[data-state="target"], [data-state="fix"]');
+  // capitals: the letter plus the other hand's Shift
+  await expect(page.locator('[data-state="shift"]')).toHaveCount(1);
+  await expect(page.getByTestId('key-hint')).toHaveText(/^Capital /);
+  await typeText(page, text.slice(0, 1));
+  await expect(page.locator('[data-state="shift"]')).toHaveCount(0);
+  await expect(lit).toHaveAttribute('data-key', 'Space'); // the lesson opens with single capitals: A S D ...
+  await typeText(page, '#');
+  await expect(lit).toHaveAttribute('data-key', 'Backspace');
+  await page.keyboard.press('Backspace');
+  await typeText(page, text.slice(1), 80);
+  await expect(page.getByTestId('results')).toBeVisible();
+  await expect(page.getByText(/\+\d+ XP/)).toBeVisible();
+
+  await page.setViewportSize({ width: 375, height: 740 });
+  await page.goto('/lessons/home-1');
+  const kb = page.getByTestId('keyboard');
+  await expect(kb).toBeVisible();
+  expect((await kb.boundingBox())!.width).toBeLessThanOrEqual(375);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
+  await page.getByRole('button', { name: 'Hide keyboard' }).click();
+  await expect(kb).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'Show keyboard' })).toBeVisible();
+});
+
 test('online features explain they need configuration instead of faking data', async ({ page }) => {
   await page.goto('/leaderboards');
   await expect(page.getByText(/no rankings are shown/)).toBeVisible();

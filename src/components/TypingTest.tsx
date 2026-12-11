@@ -8,6 +8,8 @@ import { uuid } from '../domain/id';
 import type { RecordOutcome } from '../domain/recordResult';
 import type { TestResult } from '../types';
 import { Word } from './Word';
+import { LessonKeyboard } from './OnScreenKeyboard';
+import { nextTarget } from '../domain/keyboard';
 
 const ResultsView = lazy(() => import('./ResultsView'));
 
@@ -30,6 +32,8 @@ interface Props {
   autoFocus?: boolean;
   /** chrome centred above the words (e.g. language picker); hidden while typing */
   toolbar?: ReactNode;
+  /** on-screen keyboard with finger guidance below the words (lessons) */
+  keyboard?: boolean;
 }
 
 const fontStacks = {
@@ -38,7 +42,7 @@ const fontStacks = {
   serif: 'ui-serif, Georgia, Cambria, "Times New Roman", serif',
 };
 
-export function TypingTest({ source, sourceKey, meta, onComplete, resultExtra, onNext, autoFocus = true, toolbar }: Props) {
+export function TypingTest({ source, sourceKey, meta, onComplete, resultExtra, onNext, autoFocus = true, toolbar, keyboard = false }: Props) {
   const settings = useSettings();
   const t = useTypingTest(source, sourceKey);
   const { state, live, running, finished, challengeId, consumeChallenge } = t;
@@ -296,6 +300,8 @@ export function TypingTest({ source, sourceKey, meta, onComplete, resultExtra, o
           </button>
         )}
       </div>
+
+      {keyboard && <LessonKeyboard target={nextTarget(state.words, state.inputs, state.wordIndex)} />}
 
       <div className="mt-8 flex flex-col items-center gap-3">
         <button
