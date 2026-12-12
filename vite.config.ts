@@ -98,7 +98,6 @@ const SEO_PAGES = [
       l.title,
       p(l.description) +
         p(`Goal: ${l.targetWpm} WPM at ${l.targetAccuracy}% accuracy. Category: ${categories.find((c) => c.id === l.category)?.title ?? l.category}.`) +
-        `<h2>How to practise</h2>${p(l.guidance)}` +
         `<h2>Practice text</h2>${p(l.text)}` +
         `<p>${a('lessons', 'All typing lessons')}</p>`,
     ),
