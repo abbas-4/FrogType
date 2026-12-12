@@ -41,7 +41,7 @@ describe('lesson curriculum', () => {
     for (const l of lessons) {
       expect(l.text, l.id).toMatch(/^[\x21-\x7e]+( [\x21-\x7e]+)*$/); // printable ASCII, single spaces, no padding
       for (const w of l.text.split(' ')) expect(w.length, `${l.id}: ${w}`).toBeLessThanOrEqual(24); // words never wrap; keep them phone-width
-      expect(l.title && l.description && l.guidance, l.id).toBeTruthy();
+      expect(l.title && l.description, l.id).toBeTruthy();
       expect(l.targetWpm, l.id).toBeGreaterThanOrEqual(10);
       expect(l.targetWpm, l.id).toBeLessThanOrEqual(60);
       expect(l.targetAccuracy, l.id).toBeGreaterThanOrEqual(90);

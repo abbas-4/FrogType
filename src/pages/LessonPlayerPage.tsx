@@ -51,10 +51,6 @@ export default function LessonPlayerPage() {
         onComplete={onComplete}
         onNext={() => navigate(nextPath)}
       />
-      <section className="focus-hide mx-auto mt-12 max-w-2xl text-sm leading-relaxed text-sub">
-        <h2 className="mb-2 font-medium text-text">How to practise</h2>
-        <p>{lesson.guidance}</p>
-      </section>
     </div>
   );
 }
