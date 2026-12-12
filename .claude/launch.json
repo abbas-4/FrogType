@@ -22,6 +22,20 @@
         "eval \"$(npx supabase status -o env | grep -E '^(API_URL|ANON_KEY)=')\" && VITE_SUPABASE_URL=$API_URL VITE_SUPABASE_ANON_KEY=$ANON_KEY exec npx vite --port 5175 --strictPort"
       ],
       "port": 5175
+    },
+    {
+      "name": "frogtype-agents",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "--prefix",
+        "agents",
+        "run",
+        "start",
+        "--",
+        "-p",
+        "3107"
+      ],
+      "port": 3107
     }
   ]
 }
