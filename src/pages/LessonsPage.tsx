@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ArrowRight, CalendarDays, Check, CheckCircle2, Circle, Clock, Crosshair, Flame, Lightbulb, Play, Star, Target, Trophy } from 'lucide-react';
+import { ArrowRight, CalendarDays, Check, Circle, Clock, Crosshair, Flame, Lightbulb, Play, Star, Target, Trophy } from 'lucide-react';
 import { Button, Card, PageTitle } from '../components/ui';
 import { analyze } from '../domain/analysis';
 import { dailyChallenge } from '../domain/daily';
@@ -140,14 +140,20 @@ function CategorySection({ category, lessonProgress }: { category: LessonCategor
                 to={`/lessons/${l.id}`}
                 data-completed={p?.completed || undefined}
                 className={`flex h-full flex-col rounded-lg p-4 transition-colors ${
-                  p?.completed ? 'bg-brand/10 ring-1 ring-inset ring-brand/50 hover:bg-brand/15' : 'bg-surface hover:bg-surface-2'
+                  p?.completed ? 'bg-brand/20 ring-1 ring-inset ring-brand hover:bg-brand/25' : 'bg-surface hover:bg-surface-2'
                 }`}
               >
                 <span className="flex items-center justify-between gap-2">
                   <span className="font-medium text-text">{l.title}</span>
-                  {p?.completed ? <CheckCircle2 size={18} className="text-brand" aria-label="Passed" /> : <Circle size={18} className="text-sub" aria-label="Not passed" />}
+                  {p?.completed ? (
+                    <span className="flex size-[18px] shrink-0 items-center justify-center rounded-full bg-brand text-bg" role="img" aria-label="Passed">
+                      <Check size={12} strokeWidth={3} aria-hidden />
+                    </span>
+                  ) : (
+                    <Circle size={18} className="text-sub" aria-label="Not passed" />
+                  )}
                 </span>
-                <span className="mt-auto pt-3 text-xs text-sub">
+                <span className={`mt-auto pt-3 text-xs ${p?.completed ? 'text-text/80' : 'text-sub'}`}>
                   target {l.targetWpm} wpm · {l.targetAccuracy}%
                   {p && ` · best ${Math.round(p.bestWpm)} wpm${p.attempts > 1 && p.bestWpm > p.firstWpm ? ` (+${Math.round(p.bestWpm - p.firstWpm)})` : ''}`}
                 </span>
