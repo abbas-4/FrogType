@@ -160,7 +160,7 @@ describe('lessons page', () => {
 
   it('offers no Continue link once every lesson is passed', () => {
     renderWith(lessons.map((l) => l.id));
-    expect(screen.getByText(`${lessons.length} of ${lessons.length} lessons passed`)).toBeInTheDocument();
+    expect(screen.getByRole('progressbar', { name: 'Lessons passed' })).toHaveAttribute('aria-valuenow', String(lessons.length));
     expect(screen.queryByRole('link', { name: /^(Continue|Start):/ })).toBeNull();
   });
 });
