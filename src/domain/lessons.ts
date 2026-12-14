@@ -1,3 +1,5 @@
+import { fingerName, keyForChar } from './keyboard';
+
 export interface Lesson {
   id: string;
   category: string;
@@ -198,4 +200,12 @@ export const lessons: Lesson[] = [
 
 export function getLesson(id: string): Lesson | undefined {
   return lessons.find((l) => l.id === id);
+}
+
+/** The keys a lesson introduces, each with the finger that types it ("J: right index finger"); shown on the lesson page and in its prerendered HTML. */
+export function keyFingers(lesson: Lesson): string[] {
+  return [...lesson.keys].map((ch) => {
+    const t = keyForChar(ch)!; // lessons-curriculum.test checks every lesson key is on the layout
+    return `${ch.toUpperCase()}: ${fingerName(t.key.finger)}${t.shift ? ' with Shift' : ''}`;
+  });
 }
