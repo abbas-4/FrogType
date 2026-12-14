@@ -120,7 +120,8 @@ test('settings persist across reloads', async ({ page }) => {
 
 test('passing a lesson marks it complete and awards XP', async ({ page }) => {
   await page.goto('/lessons/home-1');
-  await expect(page.getByRole('heading', { name: 'How to practise' })).toHaveCount(0);
+  await expect(page.getByRole('heading', { level: 2, name: 'How to practise' })).toBeVisible();
+  await expect(page.getByText(/^This lesson uses the left hand alone: pinky on A/)).toBeVisible();
   const text = (await wordsOnScreen(page)).join(' ');
   await typeText(page, text, 80);
   await expect(page.getByTestId('results')).toBeVisible();

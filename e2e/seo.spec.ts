@@ -2,6 +2,10 @@ import { expect, test } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { MARKER, TEMPLATE } from '../api/leaderboards';
 import { lessons } from '../src/domain/lessons';
+import { lessonGuidance } from '../src/domain/lessonGuidance';
+
+// vite.config.ts escapes body text the same way
+const esc = (s: string) => s.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;');
 
 // vite.config.ts seoPages writes these at build time; vercel.json serves them (see tests/hosting-config.test.ts).
 test('the build writes per-page heads, a full sitemap and a noindex 404 page', async ({ request }) => {
@@ -12,7 +16,7 @@ test('the build writes per-page heads, a full sitemap and a noindex 404 page', a
 
   const lesson = await (await request.get('/lessons/home-1/index.html')).text();
   expect(lesson).toContain('<link rel="canonical" href="https://www.frogtype.me/lessons/home-1" />');
-  expect(lesson).toContain('<title>Left hand home – Typing Lesson – FrogType</title>');
+  expect(lesson).toContain('<title>Left hand home (Home row) – Typing Lesson – FrogType</title>');
 
   const notFound = await (await request.get('/404.html')).text();
   expect(notFound).toContain('<meta name="robots" content="noindex" />');
@@ -42,6 +46,8 @@ test('the sitemap is well formed and every URL is a 200 page that is canonical t
     expect(html, loc).toContain(`<meta property="og:url" content="${loc}" />`);
     expect(html, loc).not.toMatch(/noindex/);
     expect(html.match(/<h1[ >]/g), loc).toHaveLength(1);
+    const id = path.match(/^\/lessons\/([a-z]+-\d+)$/)?.[1];
+    if (id) expect(html, loc).toContain(`<h2>How to practise</h2><p>${esc(lessonGuidance[id]!)}</p>`);
   }
 });
 
@@ -83,7 +89,12 @@ test('public pages carry readable content and links without JavaScript', async (
   expect(lesson).toMatch(/<h1[^>]*>Left hand home<\/h1>/);
   expect(lesson).toContain('asdf fdsa sad dad');
   expect(lesson).toContain('Goal: 15 WPM at 92% accuracy');
-  expect(lesson).not.toContain('How to practise');
+  expect(lesson).toContain('<h2>How to practise</h2><p>This lesson uses the left hand alone: pinky on A, ring finger on S');
+  expect(lesson).toContain('New keys: A: left pinky, S: left ring finger, D: left middle finger, F: left index finger.');
+  // each lesson links its neighbours, so crawlers reach every lesson from any one of them
+  const i = lessons.findIndex((l) => l.id === 'home-1');
+  expect(lesson).toContain(`<a href="/lessons/${lessons[i - 1]!.id}">Previous lesson: ${lessons[i - 1]!.title}</a>`);
+  expect(lesson).toContain(`<a href="/lessons/${lessons[i + 1]!.id}">Next lesson: ${lessons[i + 1]!.title}</a>`);
 
   expect(await raw('/about/index.html')).toContain('FrogType is an independent project.');
   expect(await raw('/leaderboards')).toMatch(/<h1[^>]*>Typing leaderboards<\/h1>/);
@@ -114,4 +125,24 @@ test('the app replaces the prerendered content when it mounts', async ({ page })
   await page.goto('/about');
   await expect(page.getByRole('heading', { level: 1, name: 'About FrogType' })).toHaveCount(1);
   await expect(page.getByRole('navigation', { name: 'Site' })).toHaveCount(0);
+});
+
+// Google indexes the rendered page: it must keep the lesson facts the prerendered HTML carries (see vite.config.ts).
+test('a rendered lesson page shows its guidance, keys, course position and neighbouring lessons', async ({ page }) => {
+  await page.goto('/lessons/home-2');
+  await expect(page.getByRole('navigation', { name: 'Site' })).toHaveCount(0); // the app has replaced the prerendered body
+  await expect(page.getByRole('heading', { level: 2, name: 'How to practise' })).toBeVisible();
+  await expect(page.getByText(lessonGuidance['home-2']!, { exact: true })).toBeVisible();
+  await expect(page.getByText(/^Lesson \d+ of \d+, in Home row \(Beginner\)\.$/)).toBeVisible();
+  await expect(page.getByText(/New keys: J: right index finger, K: right middle finger/)).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Previous lesson: Left hand home' })).toHaveAttribute('href', '/lessons/home-1');
+  await expect(page.getByRole('link', { name: 'Next lesson: Full home row' })).toHaveAttribute('href', '/lessons/home-3');
+});
+
+test('practice guidance survives rendering at every level of the course', async ({ page }) => {
+  for (const id of ['beginner-2', 'punctuation-4', 'realworld-5']) {
+    await page.goto(`/lessons/${id}`);
+    await expect(page.getByRole('navigation', { name: 'Site' }), id).toHaveCount(0);
+    await expect(page.getByText(lessonGuidance[id]!, { exact: true }), id).toBeVisible();
+  }
 });
