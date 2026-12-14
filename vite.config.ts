@@ -4,8 +4,9 @@ import tailwindcss from '@tailwindcss/vite';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 
-import { categories, lessons } from './src/domain/lessons.ts';
+import { categories, keyFingers, lessons } from './src/domain/lessons.ts';
 import { aboutIntro, aboutSections } from './src/domain/about.ts';
+import { lessonGuidance } from './src/domain/lessonGuidance.ts';
 import { MARKER as LEADERBOARD_MARKER, respond as leaderboardsResponse, templateFor } from './api/leaderboards.ts';
 import { respond as playersResponse } from './api/players.ts';
 
@@ -90,18 +91,32 @@ const SEO_PAGES = [
       p("A new typing challenge each day, the same for everyone. Reach the day's target speed and accuracy to complete it.") + `<p>${a('lessons', 'More typing lessons')}</p>`,
     ),
   },
-  ...lessons.map((l) => ({
-    path: `lessons/${l.id}`,
-    title: esc(`${l.title} – Typing Lesson – FrogType`),
-    description: esc(`${l.description} Free typing lesson on FrogType: reach ${l.targetWpm} WPM at ${l.targetAccuracy}% accuracy.`),
-    body: body(
-      l.title,
-      p(l.description) +
-        p(`Goal: ${l.targetWpm} WPM at ${l.targetAccuracy}% accuracy. Category: ${categories.find((c) => c.id === l.category)?.title ?? l.category}.`) +
-        `<h2>Practice text</h2>${p(l.text)}` +
-        `<p>${a('lessons', 'All typing lessons')}</p>`,
-    ),
-  })),
+  ...lessons.map((l, i) => {
+    // guidance, course position, keys and neighbours match what LessonPlayerPage shows under the typing test
+    const category = categories.find((c) => c.id === l.category)!;
+    const keys = keyFingers(l);
+    const [prev, next] = [lessons[i - 1], lessons[i + 1]];
+    return {
+      path: `lessons/${l.id}`,
+      title: esc(`${l.title} (${category.title}) – Typing Lesson – FrogType`),
+      description: esc(`${l.title} (${category.title}): ${l.description} Free typing lesson on FrogType: reach ${l.targetWpm} WPM at ${l.targetAccuracy}% accuracy.`),
+      body: body(
+        l.title,
+        p(l.description) +
+          p(`Goal: ${l.targetWpm} WPM at ${l.targetAccuracy}% accuracy. Lesson ${i + 1} of ${lessons.length}, in ${category.title} (${category.level}).`) +
+          (keys.length ? p(`New keys: ${keys.join(', ')}.`) : '') +
+          `<h2>Practice text</h2>${p(l.text)}` +
+          `<h2>How to practise</h2>${p(lessonGuidance[l.id]!)}` +
+          `<nav aria-label="Previous and next lesson"><ul>${[
+            prev && `<li>${a(`lessons/${prev.id}`, `Previous lesson: ${prev.title}`)}</li>`,
+            next && `<li>${a(`lessons/${next.id}`, `Next lesson: ${next.title}`)}</li>`,
+            `<li>${a('lessons', 'All typing lessons')}</li>`,
+          ]
+            .filter(Boolean)
+            .join('')}</ul></nav>`,
+      ),
+    };
+  }),
 ];
 
 /** llmstxt.org summary for AI tools. A convenience only: every page it lists is also served as readable HTML. */
