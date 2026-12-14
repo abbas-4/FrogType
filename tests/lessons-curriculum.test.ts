@@ -2,7 +2,9 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { engineReducer, finalStats, initEngine, invalidReason, type EngineAction } from '../src/engine/core';
-import { categories, lessons } from '../src/domain/lessons';
+import { categories, keyFingers, lessons } from '../src/domain/lessons';
+import { keyForChar } from '../src/domain/keyboard';
+import { lessonGuidance } from '../src/domain/lessonGuidance';
 
 const byId = (a: { id: string }, b: { id: string }) => a.id.localeCompare(b.id);
 
@@ -33,6 +35,30 @@ describe('lesson curriculum', () => {
       for (const ch of new Set(l.text)) {
         const known = /[A-Z]/.test(ch) ? capitals && taught.has(ch.toLowerCase()) : taught.has(ch);
         expect(known, `${l.id} uses "${ch}" before it is taught`).toBe(true);
+      }
+    }
+  });
+
+  it('teaches only keys on the layout, so each lesson page can name their fingers', () => {
+    for (const l of lessons) for (const k of l.keys) expect(keyForChar(k), `${l.id}: ${k}`).toBeDefined();
+    expect(keyFingers(lessons.find((l) => l.id === 'home-2')!)).toEqual([
+      'J: right index finger', 'K: right middle finger', 'L: right ring finger', ';: right pinky',
+    ]);
+  });
+
+  it('gives every lesson its own practice guidance, with no sentence shared between lessons', () => {
+    expect(Object.keys(lessonGuidance).sort()).toEqual(lessons.map((l) => l.id).sort());
+    const seen = new Map<string, string>();
+    for (const l of lessons) {
+      const text = lessonGuidance[l.id]!;
+      const words = text.split(/\s+/).length;
+      // specific advice, not padding: a short paragraph, never a stub or an essay
+      expect(words, l.id).toBeGreaterThanOrEqual(40);
+      expect(words, l.id).toBeLessThanOrEqual(110);
+      for (const sentence of text.split(/(?<=[.!?])\s+(?=[A-Z])/)) {
+        const key = sentence.toLowerCase();
+        expect(seen.get(key) ?? l.id, `"${sentence}" is in ${seen.get(key)} and ${l.id}`).toBe(l.id);
+        seen.set(key, l.id);
       }
     }
   });
