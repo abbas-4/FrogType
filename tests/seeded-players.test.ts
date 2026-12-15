@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { BOARDS, LAUNCH_MS, isSeededName, seededProfile, seededRows } from '../api/_seeded';
 import { respond } from '../api/players';
 import { mergeRows, type LeaderboardRow } from '../src/services/social';
+import { achievementById, xpFor } from '../src/domain/achievements';
 
 const NOW = Date.parse('2026-12-08T12:00:00Z');
 const DAY = 86_400_000;
@@ -81,10 +82,30 @@ describe('seeded profiles', () => {
       expect(p.total_xp).toBeGreaterThan(p.total_tests * 5);
       expect(p.current_streak).toBeLessThanOrEqual(Math.ceil((NOW - Date.parse(p.created_at)) / DAY));
       expect(p.achievements).toEqual([...p.achievements].sort());
-      expect(p.achievements.includes('wpm-50')).toBe(p.best_wpm >= 50);
       expect(p.achievements.includes('tests-10')).toBe(p.total_tests >= 10);
       expect(p.achievements).toContain('first-test');
-      expect(p.achievements).not.toContain('wpm-75');
+    }
+  });
+
+  it('list only what a real public profile could: verified, non-secret achievements with every easier step on their path', () => {
+    const chains = [['wpm-30', 'wpm-50', 'wpm-75', 'wpm-100', 'wpm-125'], ['first-test', 'tests-10', 'tests-100', 'tests-500'], ['streak-3', 'streak-7', 'streak-30'], ['pb-first', 'pb-10'], ['time-1h', 'time-5h']];
+    const listable = new Set([...chains.flat(), 'perfect', 'marathon-120']);
+    for (const name of names) {
+      const p = seededProfile(name, NOW)!;
+      const rows = all.filter((r) => r.username === name);
+      for (const id of p.achievements) {
+        expect(listable.has(id), `${name}: ${id}`).toBe(true);
+        expect(achievementById(id)!.secret, id).toBeFalsy();
+      }
+      for (const chain of chains) {
+        const reached = chain.map((id) => p.achievements.includes(id));
+        expect(reached, `${name}: ${chain.join(' > ')}`).toEqual([...reached].sort((x, y) => Number(y) - Number(x))); // no gaps
+      }
+      const realBest = Math.max(0, ...rows.filter((r) => r.duration_ms >= 10_000).map((r) => r.wpm));
+      expect(p.achievements.includes('wpm-50')).toBe(realBest >= 50);
+      expect(p.achievements.includes('marathon-120')).toBe(rows.some((r) => r.duration_ms >= 119_000));
+      const achievementXp = p.achievements.reduce((sum, id) => sum + xpFor(achievementById(id)!), 0);
+      expect(p.total_xp).toBeGreaterThan(p.total_tests * 5 + achievementXp);
     }
   });
 

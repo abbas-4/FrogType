@@ -9,7 +9,14 @@ import { makeResult } from './fixtures';
 
 const T = (over: Partial<TestResult> = {}) => makeResult(over);
 const many = (n: number, over: Partial<TestResult> = {}) => Array.from({ length: n }, () => T(over));
-const P = (over: Partial<Progress> = {}): Progress => ({ ...emptyProgress(), ...over });
+/** Progress as the app keeps it: running totals match the history unless a case sets them. */
+const P = (over: Partial<Progress> = {}): Progress => {
+  const p = { ...emptyProgress(), ...over };
+  const valid = p.history.filter((t) => t.valid);
+  return over.totals ? p : { ...p, totals: { tests: valid.length, ms: valid.reduce((s, t) => s + t.durationMs, 0) } };
+};
+/** key-mashing: a few right keys by chance, the rest wrong */
+const mash = { wpm: 1.2, accuracy: 3.1, chars: { correct: 2, incorrect: 60, extra: 0, missed: 0 } };
 const pr = (n: number) => Array.from({ length: n }, (_, i) => ({ key: `pr:${i}`, amount: 25, reason: 'New personal best', at: '' }));
 const dailies = (n: number) => Object.fromEntries(Array.from({ length: n }, (_, i) => [`2026-01-${String(i + 1).padStart(2, '0')}`, { date: '', bestWpm: 50, bestAccuracy: 95, completed: true }]));
 const lesson = (over: Partial<Progress['lessons'][string]> = {}) => ({ attempts: 1, bestWpm: 30, bestAccuracy: 95, completed: true, firstWpm: 30, lastAt: '', ...over });
@@ -70,7 +77,10 @@ const cases: Record<string, Case> = {
   'streak-30': { hit: P(), miss: [P()], streak: [30, 29] },
   'marathon-120': { hit: P({ history: [T({ durationMs: 119_000 })] }), miss: [P({ history: [T({ durationMs: 118_999 })] })] },
   'time-1h': { hit: P({ history: many(120, { durationMs: 30_000 }) }), miss: [P({ history: many(119, { durationMs: 30_000 }) })] },
-  'time-5h': { hit: P({ history: many(300, { durationMs: 60_000 }) }), miss: [P({ history: many(299, { durationMs: 60_000 }) })] },
+  'time-5h': {
+    hit: P({ history: many(300, { durationMs: 60_000 }) }),
+    miss: [P({ history: many(299, { durationMs: 60_000 }) }), P({ history: many(300, { durationMs: 60_000 }), totals: { tests: 300, ms: 17_999_999 } })], // the totals decide, not the history
+  },
   'combo-triple': {
     hit: P({ history: [T({ durationMs: 30_000, wpm: 60, accuracy: 98, consistency: 80 })] }),
     miss: [
@@ -85,8 +95,28 @@ const cases: Record<string, Case> = {
     hit: P({ achievements: oneOfEach }),
     miss: [P({ achievements: allButSpeed }), P({ achievements: { ...allButSpeed, 'combo-triple': 'x', 'secret-mirror': 'x' } })], // combos and secrets are not paths
   },
-  'secret-mirror': { hit: P({ history: [T({ wpm: 96.5, accuracy: 97.2 })] }), miss: [P({ history: [T({ wpm: 96.4, accuracy: 97.9 })] })] },
-  'secret-barely': { hit: P({ history: [T({ accuracy: 50.9 })] }), miss: [P({ history: [T({ accuracy: 51 })] }), P({ history: [T({ accuracy: 40, valid: false })] })] },
+  'secret-mirror': {
+    hit: P({ history: [T({ wpm: 96.5, accuracy: 97.2 })] }),
+    miss: [
+      P({ history: [T({ wpm: 96.4, accuracy: 97.9 })] }),
+      P({ history: [T({ wpm: 0, accuracy: 0, chars: { correct: 0, incorrect: 40, extra: 0, missed: 0 } })] }), // 0 = 0 by mashing wrong keys
+      P({ history: [T({ ...mash, wpm: 3, accuracy: 3.1 })] }),
+      P({ history: [T({ wpm: 19.6, accuracy: 20.4 })] }), // under 20 WPM
+      P({ history: [T({ wpm: 60, accuracy: 60.2, durationMs: 9_999 })] }),
+      P({ history: [T({ wpm: 60, accuracy: 60.2, chars: { correct: 49, incorrect: 30, extra: 0, missed: 0 } })] }),
+    ],
+  },
+  'secret-barely': {
+    hit: P({ history: [T({ accuracy: 50.9 })] }),
+    miss: [
+      P({ history: [T({ accuracy: 51 })] }),
+      P({ history: [T({ accuracy: 49.99 })] }),
+      P({ history: [T(mash)] }),
+      P({ history: [T({ accuracy: 50.5, durationMs: 9_999 })] }),
+      P({ history: [T({ accuracy: 50.5, chars: { correct: 49, incorrect: 48, extra: 0, missed: 0 } })] }),
+      P({ history: [T({ accuracy: 50.5, valid: false })] }),
+    ],
+  },
   'secret-polyglot': {
     hit: P({ history: [T({ language: 'english' }), T({ language: 'spanish' }), T({ language: 'german' })] }),
     miss: [P({ history: [T({ language: 'english' }), T({ language: 'spanish' }), T({ language: 'german', valid: false })] })],
@@ -97,7 +127,11 @@ const cases: Record<string, Case> = {
   },
   'secret-comeback': {
     hit: P({ history: [T({ createdAt: day('01') }), T({ createdAt: day('31') })] }),
-    miss: [P({ history: [T({ createdAt: day('01') }), T({ createdAt: day('30') })] }), P({ history: [T({ createdAt: day('01') })] })],
+    miss: [
+      P({ history: [T({ createdAt: day('01') }), T({ createdAt: day('30') })] }),
+      P({ history: [T({ createdAt: day('01') })] }),
+      P({ history: [T({ createdAt: day('01') }), T({ createdAt: day('16') }), T({ createdAt: day('31') })] }), // practice in between
+    ],
   },
   'secret-untouchable': {
     hit: P({ history: [T(), ...many(5, perfect), T()] }),
@@ -228,6 +262,7 @@ describe('rewards', () => {
 
 describe('server parity', () => {
   const sql = readFileSync('supabase/migrations/20261215000000_achievement_map.sql', 'utf8');
+  const rules = readFileSync('supabase/migrations/20261216000000_achievement_rules.sql', 'utf8');
   const rows = [...sql.matchAll(/\('([a-z0-9-]+)', '([^']+)', '([a-z]+)', '([a-z]+)', (\d+), (true|false)\)/g)].map((m) => ({
     id: m[1],
     title: m[2],
@@ -242,7 +277,7 @@ describe('server parity', () => {
   });
 
   it('the server has a rule for every achievement', () => {
-    const award = sql.slice(sql.indexOf('create or replace function public.ft_award'));
+    const award = rules.slice(rules.indexOf('create or replace function public.ft_award'), rules.indexOf('-- ================================================================ 2.'));
     for (const a of achievements) expect(award, a.id).toContain(`'${a.id}'`);
   });
 });

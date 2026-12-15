@@ -122,3 +122,18 @@ describe('llms.txt files', () => {
     expect(txt).toContain(`${counts.lessons} lessons`);
   });
 });
+
+describe('secret achievements', () => {
+  it('appear nowhere in the pages, JSON-LD or llms files: only their number', async () => {
+    const { achievements } = await import('@frogtype/domain/achievements');
+    const everything = [
+      ...docs.flatMap((d) => [d.title, d.description, d.h1, ...allText(d.path), serializeJsonLd(jsonLd(d))]),
+      llmsTxt(),
+      llmsFullTxt(),
+    ].join('\n');
+    const secrets = achievements.filter((a) => a.secret);
+    expect(secrets.length).toBeGreaterThan(0);
+    for (const s of secrets) for (const leak of [s.id, s.title, s.description, s.short]) expect(everything, `${s.id}: ${leak}`).not.toContain(leak);
+    expect(everything).toContain(`${secrets.length} secret achievements`);
+  });
+});

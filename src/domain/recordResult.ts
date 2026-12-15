@@ -43,7 +43,8 @@ export function recordResult(progress: Progress, result: TestResult, ctx: Record
   const txs: XpTransaction[] = [{ key: `test:${result.id}`, amount: xpForTest(result), reason: 'Completed test', at }];
 
   const prevBest = bestFor(progress.history, result.mode, result.mode2);
-  const personalBest = (result.mode === 'time' || result.mode === 'words') && prevBest > 0 && result.wpm > prevBest;
+  // at least 1 WPM better, as the server counts it: no personal bests (or Record Breaker) farmed in 0.01 steps
+  const personalBest = (result.mode === 'time' || result.mode === 'words') && prevBest > 0 && result.wpm >= prevBest + 1;
   if (personalBest) txs.push({ key: `pr:${result.id}`, amount: XP.personalBest, reason: 'New personal best', at });
 
   const history = [...progress.history, result].slice(-HISTORY_LIMIT);
@@ -98,7 +99,8 @@ export function recordResult(progress: Progress, result: TestResult, ctx: Record
   });
 
   const { ledger, added } = addXp(progress.xp, txs);
-  const reconciled = reconcileAchievements({ ...progress, history, lessons, daily, xp: ledger }, ctx.now);
+  const totals = { tests: progress.totals.tests + 1, ms: progress.totals.ms + result.durationMs };
+  const reconciled = reconcileAchievements({ ...progress, history, lessons, daily, xp: ledger, totals }, ctx.now);
   const next = reconciled.progress;
   return {
     progress: next,

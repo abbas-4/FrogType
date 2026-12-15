@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import type { Progress, TestResult } from '../types';
+import type { CloudProgress, Progress, TestResult } from '../types';
 import { sanitizeTest } from '../persistence/storage';
 import { requireClient } from './supabase';
 
@@ -115,17 +115,21 @@ export interface CloudSnapshot {
   achievements: Progress['achievements'];
   lessons: Progress['lessons'];
   daily: Progress['daily'];
+  /** account-wide totals and each recorded achievement's verified flag (only on a real pull from the server) */
+  server?: CloudProgress;
 }
 
 export async function pullCloud(userId: string, c: SupabaseClient = requireClient()): Promise<CloudSnapshot> {
-  const [tests, xp, ach, les, daily] = await Promise.all([
+  const [tests, xp, ach, les, daily, totals] = await Promise.all([
     c.from('typing_tests').select('*').eq('user_id', userId).order('created_at', { ascending: false }).limit(1000),
     c.from('xp_transactions').select('key, amount, reason, created_at').eq('user_id', userId).limit(5000),
-    c.from('user_achievements').select('achievement_id, unlocked_at').eq('user_id', userId),
+    c.from('user_achievements').select('achievement_id, unlocked_at, verified').eq('user_id', userId),
     c.from('lesson_progress').select('*').eq('user_id', userId),
     c.from('challenge_submissions').select('challenge_date, best_wpm, best_accuracy, completed').eq('user_id', userId),
+    c.rpc('practice_totals'),
   ]);
-  for (const r of [tests, xp, ach, les, daily]) if (r.error) throw r.error;
+  for (const r of [tests, xp, ach, les, daily, totals]) if (r.error) throw r.error;
+  const t = (totals.data ?? {}) as { tests?: number; ms?: number };
   return {
     tests: (tests.data as Row[]).map(fromRow).filter((t): t is TestResult => t !== null).reverse(),
     xp: (xp.data ?? []).map((x) => ({ key: x.key, amount: x.amount, reason: x.reason, at: x.created_at })),
@@ -139,6 +143,11 @@ export async function pullCloud(userId: string, c: SupabaseClient = requireClien
     daily: Object.fromEntries(
       (daily.data ?? []).map((d) => [d.challenge_date, { date: d.challenge_date, bestWpm: Number(d.best_wpm), bestAccuracy: Number(d.best_accuracy), completed: d.completed }]),
     ),
+    server: {
+      tests: Number(t.tests ?? 0),
+      ms: Number(t.ms ?? 0),
+      achievements: Object.fromEntries((ach.data ?? []).map((a) => [a.achievement_id, a.verified === true])),
+    },
   };
 }
 
@@ -160,7 +169,8 @@ export function mergeSnapshot(local: Progress, cloud: CloudSnapshot): Progress {
     const c = daily[d];
     daily[d] = c ? { date: d, bestWpm: Math.max(c.bestWpm, r.bestWpm), bestAccuracy: Math.max(c.bestAccuracy, r.bestAccuracy), completed: c.completed || r.completed } : r;
   }
-  return { ...local, history, xp, achievements: { ...cloud.achievements, ...local.achievements }, lessons, daily };
+  // totals are not merged here: tests from the cloud were already counted where they were typed (see practiceTotals)
+  return { ...local, history, xp, achievements: { ...cloud.achievements, ...local.achievements }, lessons, daily, ...(cloud.server ? { cloud: cloud.server } : {}) };
 }
 
 /** FT-10: everything the account holds, read through the user's own RLS-scoped access (no privileged keys). */

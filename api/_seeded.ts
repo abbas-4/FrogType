@@ -4,6 +4,7 @@
 // and the two /api/players calls in src/services/social.ts.
 import { createRng, hashString } from '../src/engine/random';
 import { calcAccuracy, calcWpm, round2 } from '../src/engine/metrics';
+import { achievementById, xpFor } from '../src/domain/achievements';
 import type { LeaderboardRow, PublicProfile } from '../src/services/social';
 
 interface Player { username: string; wpm: number; accuracy: number; avatar: string | null; bio: string | null }
@@ -49,6 +50,7 @@ const BOARD_PACE: Record<string, number> = {
 export const LAUNCH_MS = Date.parse('2026-11-24T00:00:00Z');
 const DAY_MS = 86_400_000;
 const HOUR_MS = 3_600_000;
+const TYPICAL_TEST_MS = 20_000;
 
 /** A player's fixed history: join day after launch, how many days they kept playing, how much they practise. */
 function history(u: Player) {
@@ -101,17 +103,26 @@ export function seededProfile(name: string, now = Date.now()): PublicProfile | n
   const avgAccuracy = round2(u.accuracy - 0.4 - r() * 0.8);
   const streak = stillActive ? 1 + Math.floor(r() * Math.min(days, 9)) : 0;
   const longest = Math.max(streak, Math.floor(days * (0.3 + r() * 0.5)));
-  const lessons = r() < 0.55 ? 1 + Math.floor(r() * Math.min(4, tests / 6)) : 0;
-  const dailies = Math.min(Math.floor(days) + 1, r() < 0.5 ? 1 + Math.floor(r() * days * 0.4) : 0);
   const perfect = u.accuracy >= 94 && tests >= 20 && r() < 0.35;
-  const achievements = [
-    ['all-lessons', false], ['daily-7', dailies >= 7], ['daily-champion', dailies >= 1], ['first-lesson', lessons > 0],
-    ['first-test', tests >= 1], ['perfect', perfect], ['streak-30', longest >= 30], ['streak-7', longest >= 7],
-    ['tests-10', tests >= 10], ['tests-100', tests >= 100], ['wpm-100', best >= 100], ['wpm-50', best >= 50], ['wpm-75', best >= 75],
-  ].flatMap(([id, has]) => (has ? [id as string] : [])).sort();
-  // xpForTest (src/domain/progression.ts) at a typical ~20 s test, plus a personal best per board, lessons, dailies, streak days
+  // a personal best per board they came back to (each board's first result is not a personal best)
+  const prs = tests > rows.length ? rows.length : 0;
+  const realBest = Math.max(0, ...rows.filter((x) => x.duration_ms >= 10_000).map((x) => x.wpm)); // speed achievements need 10 s+
+  const minutes = (rows.reduce((s, x) => s + x.duration_ms, 0) + (tests - rows.length) * TYPICAL_TEST_MS) / 60_000;
+  // What a real public profile can list: achievements the server verifies from ranked tests, each with the easier steps
+  // on its path. Lessons, dailies, combos and secrets are never on a public profile (unverified, or hidden from strangers).
+  const earned: Record<string, boolean> = {
+    'wpm-30': realBest >= 30, 'wpm-50': realBest >= 50, 'wpm-75': realBest >= 75, 'wpm-100': realBest >= 100, 'wpm-125': realBest >= 125,
+    perfect, 'first-test': tests >= 1, 'tests-10': tests >= 10, 'tests-100': tests >= 100, 'tests-500': tests >= 500,
+    'pb-first': prs >= 1, 'pb-10': prs >= 10,
+    'streak-3': longest >= 3, 'streak-7': longest >= 7, 'streak-30': longest >= 30,
+    'marathon-120': rows.some((x) => x.duration_ms >= 119_000), 'time-1h': minutes >= 60, 'time-5h': minutes >= 300,
+  };
+  const achievements = Object.keys(earned).filter((id) => earned[id]).sort();
+  // Verified XP only, like get_public_profile: xpForTest (src/domain/progression.ts) at a typical test, personal bests,
+  // a streak's daily XP over the longest run, and each listed achievement's reward
   const perTest = 5 + u.wpm * 0.35 * ((avgAccuracy - 50) / 50);
-  const total_xp = Math.round(tests * perTest) + rows.length * 25 + lessons * 50 + dailies * 100 + Math.min(longest, 7) * 10;
+  const streakXp = Array.from({ length: longest }, (_, i) => 10 * Math.min(i + 1, 7)).reduce((s, x) => s + x, 0);
+  const total_xp = Math.round(tests * perTest) + prs * 25 + streakXp + achievements.reduce((s, id) => s + xpFor(achievementById(id)!), 0);
   return {
     username: u.username, avatar: u.avatar, bio: u.bio, created_at: new Date(joined).toISOString(), total_xp,
     best_wpm: best, avg_accuracy: avgAccuracy, total_tests: tests, achievements, current_streak: streak,

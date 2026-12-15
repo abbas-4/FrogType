@@ -1,5 +1,4 @@
 import type { Progress, TestResult } from '../types';
-import { localDay } from './dates';
 import { lessons } from './lessons';
 
 export interface AchievementContext {
@@ -59,12 +58,37 @@ export interface Achievement {
 // ---------------------------------------------------------------- helpers over local history
 const valid = (p: Progress) => p.history.filter((t) => t.valid);
 const isPerfect = (t: TestResult) => t.accuracy === 100 && t.chars.correct >= 50;
-const testCount = (c: AchievementContext) => valid(c.progress).length;
+
+/** A real attempt, not key-mashing: 10 s or longer with 50+ correctly typed characters. Secrets that read a single test use it. */
+export const isRealAttempt = (t: TestResult) => t.durationMs >= 10_000 && t.chars.correct >= 50;
+/** Mirror Pond: WPM (rounded) equals accuracy (whole percent), at a speed that takes actual typing. */
+export const isMirror = (t: TestResult) => isRealAttempt(t) && t.wpm >= 20 && Math.round(t.wpm) === Math.floor(t.accuracy);
+/** Barely Afloat: 50% is where a test stops earning XP for accuracy; this sits just above it. */
+export const isBarelyAfloat = (t: TestResult) => isRealAttempt(t) && t.accuracy >= 50 && t.accuracy < 51;
+export const POLYGLOT_LANGUAGES = 3;
+export const COMEBACK_DAYS = 30;
+
+/**
+ * Every valid test this profile has finished, kept as running totals so nothing is lost when old tests leave the
+ * 1,000-test history. Signed in, the account's server totals (all devices) plus tests still waiting to upload can be
+ * larger than this device's own count; the larger one wins, so nothing is counted twice.
+ */
+export function practiceTotals(p: Progress): { tests: number; ms: number } {
+  if (!p.cloud) return p.totals;
+  const pending = new Set(p.pendingSync);
+  const queued = p.history.filter((t) => t.valid && pending.has(t.id));
+  return {
+    tests: Math.max(p.totals.tests, p.cloud.tests + queued.length),
+    ms: Math.max(p.totals.ms, p.cloud.ms + queued.reduce((s, t) => s + t.durationMs, 0)),
+  };
+}
+
+const testCount = (c: AchievementContext) => practiceTotals(c.progress).tests;
 const bestWpm = (p: Progress) => valid(p).filter((t) => t.durationMs >= 10_000).reduce((m, t) => Math.max(m, t.wpm), 0);
 const dailyDone = (p: Progress) => Object.values(p.daily).filter((d) => d.completed).length;
 const lessonsPassed = (p: Progress) => lessons.filter((l) => p.lessons[l.id]?.completed).length;
 const personalBests = (p: Progress) => p.xp.filter((x) => x.key.startsWith('pr:')).length;
-const totalMinutes = (p: Progress) => valid(p).reduce((s, t) => s + t.durationMs, 0) / 60_000;
+const totalMinutes = (p: Progress) => practiceTotals(p).ms / 60_000;
 const longestTestMs = (p: Progress) => valid(p).reduce((m, t) => Math.max(m, t.durationMs), 0);
 const glowUp = (p: Progress) => Object.values(p.lessons).reduce((m, l) => (l.firstWpm > 0 ? Math.max(m, l.bestWpm - l.firstWpm) : m), 0);
 
@@ -97,9 +121,9 @@ function longestPerfectRun(p: Progress): number {
   return best;
 }
 
-/** Longest gap in days between two consecutive practice days. */
+/** Longest gap in days between two consecutive practice days (UTC calendar days of when each test was typed, as the server counts them). */
 export function longestBreak(p: Progress): number {
-  const days = [...new Set(valid(p).map((t) => localDay(t.createdAt)))].sort();
+  const days = [...new Set(valid(p).map((t) => new Date(t.createdAt).toISOString().slice(0, 10)))].sort();
   let gap = 0;
   for (let i = 1; i < days.length; i++) {
     const [a, b] = [days[i - 1]!, days[i]!];
@@ -224,18 +248,18 @@ export const achievements: Achievement[] = [
   // ---------------------------------------------------------------- secrets
   {
     id: 'secret-mirror', title: 'Mirror Pond', short: 'MIRROR', icon: 'equal', branch: 'secret', tier: 'rare', secret: true,
-    description: 'Finish a test where your WPM and accuracy show the same number.',
-    check: (c) => valid(c.progress).some((t) => Math.round(t.wpm) === Math.floor(t.accuracy)),
+    description: 'Finish a test where your WPM and your accuracy show the same number (20+ WPM, 10+ seconds, 50+ correct characters).',
+    check: (c) => valid(c.progress).some(isMirror),
   },
   {
     id: 'secret-barely', title: 'Barely Afloat', short: 'AFLOAT', icon: 'life-buoy', branch: 'secret', tier: 'common', secret: true,
-    description: 'Finish a test with accuracy under 51%, a whisker above the cut-off.',
-    check: (c) => valid(c.progress).some((t) => t.accuracy < 51),
+    description: 'Finish a test at 50–51% accuracy, a whisker above the point where accuracy stops earning XP (10+ seconds, 50+ correct characters).',
+    check: (c) => valid(c.progress).some(isBarelyAfloat),
   },
   {
     id: 'secret-polyglot', title: 'Polyglot Frog', short: 'POLYGLOT', icon: 'languages', branch: 'secret', tier: 'rare', secret: true,
-    description: 'Finish tests in English, Spanish and German.',
-    check: (c) => new Set(valid(c.progress).map((t) => t.language)).size >= 3,
+    description: `Finish tests in ${POLYGLOT_LANGUAGES} different languages.`,
+    check: (c) => new Set(valid(c.progress).map((t) => t.language)).size >= POLYGLOT_LANGUAGES,
   },
   {
     id: 'secret-explorer', title: 'Pond Hopper', short: 'HOPPER', icon: 'compass', branch: 'secret', tier: 'rare', secret: true,
@@ -247,8 +271,8 @@ export const achievements: Achievement[] = [
   },
   {
     id: 'secret-comeback', title: 'Back to the Pond', short: 'RETURN', icon: 'door-open', branch: 'secret', tier: 'rare', secret: true,
-    description: 'Come back and practise after 30 days or more away.',
-    check: (c) => longestBreak(c.progress) >= 30,
+    description: `Come back and practise after ${COMEBACK_DAYS} days or more away.`,
+    check: (c) => longestBreak(c.progress) >= COMEBACK_DAYS,
   },
   {
     id: 'secret-untouchable', title: 'Untouchable', short: '5×100%', icon: 'shield', branch: 'secret', tier: 'legendary', secret: true,

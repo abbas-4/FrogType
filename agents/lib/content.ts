@@ -514,7 +514,7 @@ export const docs: Doc[] = [
         blocks: [
           'Achievements sit on eight paths that branch out from your frog: speed, precision, milestones, records, learning, daily challenges, streaks and endurance, with combo achievements bridging two paths.',
           { table: { head: ['Achievement', 'How to earn it', 'XP'], rows: achievements.map((a) => [a.title, a.description, String(xpFor(a))]) } },
-          `There are also ${secretAchievements} secret achievements. They are not listed anywhere, and reveal themselves only when you find them.`,
+          `There are also ${secretAchievements} secret achievements. This guide and the achievement map do not describe them: each one shows its name and how it was earned only once you unlock it.`,
         ],
       },
       {
