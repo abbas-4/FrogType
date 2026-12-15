@@ -10,8 +10,11 @@ import {
   XP,
   aboutIntro,
   aboutSections,
+  TIER_XP,
   achievements,
   counts,
+  secretAchievements,
+  xpFor,
   curriculumByCategory,
   daily,
   fingerMap,
@@ -508,7 +511,11 @@ export const docs: Doc[] = [
       {
         id: 'achievements',
         title: `Achievements (${counts.achievements})`,
-        blocks: [{ table: { head: ['Achievement', 'How to earn it'], rows: achievements.map((a) => [a.title, a.description]) } }],
+        blocks: [
+          'Achievements sit on eight paths that branch out from your frog: speed, precision, milestones, records, learning, daily challenges, streaks and endurance, with combo achievements bridging two paths.',
+          { table: { head: ['Achievement', 'How to earn it', 'XP'], rows: achievements.map((a) => [a.title, a.description, String(xpFor(a))]) } },
+          `There are also ${secretAchievements} secret achievements. They are not listed anywhere, and reveal themselves only when you find them.`,
+        ],
       },
       {
         id: 'xp',
@@ -523,6 +530,7 @@ export const docs: Doc[] = [
                 ['Completing a daily challenge', `${XP.daily} per date`],
                 ['A new personal best', String(XP.personalBest)],
                 ['Practising on a streak', `${XP.streakPerDay} × streak length per day, up to ${XP.streakPerDay * XP.streakCap}`],
+                ['Unlocking an achievement (once each)', `${TIER_XP.common}, ${TIER_XP.rare}, ${TIER_XP.epic} or ${TIER_XP.legendary} by rarity`],
               ],
             },
           },
@@ -541,7 +549,7 @@ export const docs: Doc[] = [
         id: 'streaks',
         title: 'Streaks',
         blocks: [
-          'A streak is the number of days in a row with at least one valid test. The current streak survives until the end of the day after your last practice, and the longest streak is kept. Streaks unlock the 7-day and 30-day achievements.',
+          'A streak is the number of days in a row with at least one valid test. The current streak survives until the end of the day after your last practice, and the longest streak is kept. Streaks unlock the 3-day, 7-day and 30-day achievements.',
         ],
       },
       {

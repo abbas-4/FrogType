@@ -3,7 +3,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set search_path = public, extensions;
-select plan(111);
+select plan(114);
 
 -- 20261127000000: a completed run is never invalid just for low accuracy (every letter wrong, human pace).
 select ok((public.ft_replay(array['abc', 'def', 'ghi'], 'words', 3, 'qqq qqq qqq ', array[0, 400, 800, 1300, 1500, 1700, 1900, 2400, 2600, 2800, 3000, 3400]) ->> 'accuracy')::numeric < 50,
@@ -232,11 +232,16 @@ select is((select count(*)::int from xp_transactions where key in ('daily:2026-0
 select isnt((select amount from xp_transactions where key = 'test:a0000000-0000-0000-0000-000000000002'), 300, 'client-claimed XP amount for a real test is ignored');
 select is((select count(*)::int from user_achievements where achievement_id in ('wpm-100', 'all-lessons', 'streak-30')), 0, 'impossible achievement claims are ignored');
 select is((select count(*)::int from lesson_progress), 0, 'lesson completion cannot be claimed without a lesson test');
-select ok((select bool_and(verified) and array_agg(achievement_id) @> array['first-test'] and array_agg(achievement_id) <@ array['first-test', 'perfect', 'wpm-50', 'wpm-75']
+select ok((select bool_and(verified) and array_agg(achievement_id) @> array['first-test'] and array_agg(achievement_id) <@ array['first-test', 'perfect', 'wpm-30', 'wpm-50', 'wpm-75']
            from user_achievements), 'achievements are derived only from verified, unflagged tests');
 select is((select count(*)::int from xp_transactions where key like 'streak:%'), 1, 'one streak day from verified play');
 select lives_ok($$ select sync_progress(); select sync_progress(); $$, 'progression sync is idempotent');
 select is((select count(*)::int from xp_transactions where key like 'streak:%'), 1, 'repeated sync creates no duplicate rewards');
+-- achievement map (20261215000000)
+select is((select count(*)::int from xp_transactions where key like 'achievement:%'), (select count(*)::int from user_achievements),
+  'each unlocked achievement pays its XP exactly once, however often progression is synced');
+select is((select count(*)::int from achievements where secret), 0, 'secret achievements are not listed to players');
+select ok((select count(*) from achievements) >= 25, 'the rest of the achievement catalogue is readable');
 select is((select count(*)::int from xp_transactions where key like 'pr:%'), 0, 'flagged/forged runs earn no personal-best reward');
 
 -- backdated unverified tests cannot fabricate streak days

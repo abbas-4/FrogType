@@ -127,7 +127,9 @@ test('passing a lesson marks it complete and awards XP', async ({ page }) => {
   await expect(page.getByTestId('results')).toBeVisible();
   // completion state lives in the lesson header; results carry the XP badge and no verdict box or Next link
   await expect(page.getByText('· passed')).toBeVisible();
-  await expect(page.getByText(/\+\d+ XP/)).toBeVisible();
+  await expect(page.getByTestId('results').getByText(/\+\d+ XP/)).toBeVisible();
+  // the first lesson also unlocks Student (and First Hop): each gets its own unlock card
+  await expect(page.getByTestId('achievement-toast').filter({ hasText: 'Student' })).toBeVisible();
   await expect(page.getByText(/Lesson passed/)).toHaveCount(0);
   await expect(page.getByText(/Not yet|Invalid test/)).toHaveCount(0);
   await expect(page.getByTestId('results').getByRole('link', { name: /Next:/ })).toHaveCount(0);
@@ -160,7 +162,7 @@ test('the lesson keyboard lights the next key, flags mistakes, and fits a phone'
   await page.keyboard.press('Backspace');
   await typeText(page, text.slice(1), 80);
   await expect(page.getByTestId('results')).toBeVisible();
-  await expect(page.getByText(/\+\d+ XP/)).toBeVisible();
+  await expect(page.getByTestId('results').getByText(/\+\d+ XP/)).toBeVisible();
 
   await page.setViewportSize({ width: 375, height: 740 });
   await page.goto('/lessons/home-1');

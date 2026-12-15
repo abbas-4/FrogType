@@ -12,6 +12,10 @@ import { signOutWithToast } from '../services/social';
 import { useSync, acceptMigration, declineMigration } from '../services/sync';
 import { levelFromXp, totalXp } from '../domain/progression';
 import { DONATION_URL } from '../domain/donation';
+import { achievementById, xpFor as achievementXp } from '../domain/achievements';
+import { refreshAchievements } from '../services/achievements';
+import { PadBadge } from './LilyPad';
+import { BRANCH_COLOR } from './achievementStyle';
 
 const nav = [
   { to: '/', label: 'Test', icon: Keyboard, end: true },
@@ -56,6 +60,9 @@ export function Layout() {
       document.removeEventListener('pointerdown', onPointer);
     };
   }, [menuOpen]);
+
+  // new achievement rules may already be met by history this device holds
+  useEffect(() => refreshAchievements(), []);
 
   useEffect(() => {
     document.documentElement.dataset.theme = settings.theme;
@@ -268,12 +275,38 @@ export function Layout() {
       </footer>
 
       <div className="pointer-events-none fixed right-4 bottom-4 z-50 flex flex-col gap-2" aria-live="polite">
-        {toasts.map((t) => (
-          <div key={t.id} className="animate-fade-in rounded-lg border border-brand/30 bg-surface px-4 py-3">
-            <div className="text-sm font-medium text-brand">{t.title}</div>
-            {t.body && <div className="text-sm text-text">{t.body}</div>}
-          </div>
-        ))}
+        {toasts.map((t) => {
+          const a = t.achievementId ? achievementById(t.achievementId) : undefined;
+          if (!a)
+            return (
+              <div key={t.id} className="animate-fade-in max-w-[min(24rem,calc(100vw-2rem))] rounded-lg border border-brand/30 bg-surface px-4 py-3">
+                <div className="text-sm font-medium text-brand">{t.title}</div>
+                {t.body && <div className="text-sm text-text">{t.body}</div>}
+              </div>
+            );
+          const color = BRANCH_COLOR[a.branch];
+          return (
+            <div
+              key={t.id}
+              data-testid="achievement-toast"
+              className={`animate-fade-in flex w-80 max-w-[calc(100vw-2rem)] items-center gap-3 rounded-lg border bg-surface px-4 py-3 ${a.secret || a.tier === 'legendary' ? 'ach-glint' : ''}`}
+              style={{ borderColor: color, ['--glint' as string]: color }}
+            >
+              <span className="ach-pop">
+                <PadBadge a={a} state="unlocked" size={44} />
+              </span>
+              <span className="min-w-0">
+                <span className="block text-xs font-medium tracking-wide uppercase" style={{ color }}>
+                  {t.title}
+                </span>
+                <span className="block truncate font-medium text-text">{a.title}</span>
+                <span className="block text-xs text-sub">
+                  <span className="text-brand">+{achievementXp(a)} XP</span> · {a.secret ? 'you found a secret' : a.tier}
+                </span>
+              </span>
+            </div>
+          );
+        })}
       </div>
     </div>
   );

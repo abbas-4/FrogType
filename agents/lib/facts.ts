@@ -4,7 +4,7 @@
  * build of this site (pages, llms-full.txt, lessons.json) says the new thing.
  */
 import { categories, lessons, type Lesson } from '@frogtype/domain/lessons';
-import { achievements } from '@frogtype/domain/achievements';
+import { achievements as allAchievements, TIER_XP, xpFor } from '@frogtype/domain/achievements';
 import { aboutIntro, aboutSections } from '@frogtype/domain/about';
 import { XP, xpForLevel } from '@frogtype/domain/progression';
 import { dailyChallenge } from '@frogtype/domain/daily';
@@ -14,7 +14,11 @@ import { languages } from '@frogtype/data/wordlists';
 import { BOARDS } from '../../api/leaderboards';
 import { product } from './site';
 
-export { aboutIntro, aboutSections, achievements, categories, lessons, XP, MIN_CHARS_FOR_ANALYSIS, MIN_TESTS_FOR_ANALYSIS };
+/** Secret achievements stay secret here too: only their number is published. */
+const achievements = allAchievements.filter((a) => !a.secret);
+export const secretAchievements = allAchievements.length - achievements.length;
+
+export { aboutIntro, aboutSections, achievements, categories, lessons, XP, TIER_XP, xpFor, MIN_CHARS_FOR_ANALYSIS, MIN_TESTS_FOR_ANALYSIS };
 
 export const languageNames = languages.map((l) => l.label);
 

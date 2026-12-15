@@ -4,6 +4,7 @@ import { authStore, onSignedIn } from '../state/auth';
 import { progressOwner, progressStore } from '../state/store';
 import { emptyProgress, loadProgress, saveProgress } from '../persistence/storage';
 import type { TestResult } from '../types';
+import { refreshAchievements } from './achievements';
 import { importTests, mergeSnapshot, pullCloud, submitTest, syncProgress } from './cloud';
 import { errorMessage, pinnedClient, supabase } from './supabase';
 
@@ -116,6 +117,7 @@ export async function syncNow(): Promise<void> {
     const cloud = await pullCloud(run.uid, run.api);
     if (!run.current()) return;
     progressStore.set((cur) => mergeSnapshot(cur, cloud));
+    refreshAchievements(); // history from other devices may complete achievements this device hasn't seen
     set({ status: 'idle', lastSyncAt: new Date().toISOString() });
   } catch (e) {
     if (myGen !== generation) return;

@@ -69,27 +69,58 @@ describe('main navigation', () => {
   });
 });
 
-describe('achievement icons', () => {
-  it('every achievement has its own icon, grey when locked and green when unlocked', () => {
-    progressStore.set((p) => ({ ...p, achievements: { 'first-test': '2026-11-01T00:00:00.000Z' } }), false);
-    render(
+describe('achievement map', () => {
+  const renderPage = (unlocked: Record<string, string>) => {
+    progressStore.set((p) => ({ ...p, achievements: unlocked }), false);
+    return render(
       <MemoryRouter>
         <AchievementsPage />
       </MemoryRouter>,
     );
-    const cards = screen.getAllByRole('listitem').filter((li) => li.dataset.state);
-    expect(cards).toHaveLength(achievements.length);
-    const drawn = cards.map((c) => c.querySelector('svg')!.innerHTML);
-    expect(new Set(drawn).size).toBe(achievements.length);
+  };
 
-    const unlocked = cards.find((c) => c.textContent?.includes('First Test Completed'))!;
-    expect(unlocked.dataset.state).toBe('unlocked');
-    expect(unlocked.querySelector('svg g')).toHaveClass('text-brand');
+  it('draws every achievement as a node, and every achievement has its own icon', () => {
+    const { container } = renderPage({ 'first-test': '2026-11-01T00:00:00.000Z' });
+    expect(container.querySelectorAll('[id^="node-"]')).toHaveLength(achievements.length);
+    const rows = container.querySelectorAll('[id^="row-"]');
+    expect(rows).toHaveLength(achievements.length);
+    const icons = [...rows].flatMap((r) => [...r.querySelectorAll('[data-icon]')].map((i) => i.getAttribute('data-icon')));
+    expect(new Set(icons).size).toBe(achievements.length - achievements.filter((a) => a.secret).length); // hidden secrets draw "?"
 
-    const locked = cards.find((c) => c.textContent?.includes('Graduate'))!;
-    expect(locked.dataset.state).toBe('locked');
-    expect(locked).toHaveTextContent('Locked');
-    expect(locked.querySelector('svg g')).not.toHaveClass('text-brand');
+    const first = achievements.find((a) => a.id === 'first-test')!;
+    expect(screen.getByRole('button', { name: new RegExp(`^${first.title}, .*unlocked$`) })).toHaveAttribute('data-state', 'unlocked');
+    expect(screen.getByRole('button', { name: /^Graduate, .*locked/ })).toHaveAttribute('data-state', 'locked');
+  });
+
+  it('keeps secrets secret until they are unlocked', () => {
+    const { container, unmount } = renderPage({});
+    const secrets = achievements.filter((a) => a.secret);
+    expect(screen.getAllByRole('button', { name: 'Undiscovered secret achievement' })).toHaveLength(secrets.length);
+    for (const s of secrets) {
+      expect(container.innerHTML).not.toContain(s.title);
+      expect(container.innerHTML).not.toContain(s.description);
+    }
+    unmount();
+
+    const mirror = secrets.find((a) => a.id === 'secret-mirror')!;
+    renderPage({ [mirror.id]: '2026-11-01T00:00:00.000Z' });
+    expect(screen.getByRole('button', { name: new RegExp(`^${mirror.title}, Secret`) })).toHaveAttribute('data-state', 'unlocked');
+    expect(screen.getAllByRole('button', { name: 'Undiscovered secret achievement' })).toHaveLength(secrets.length - 1);
+  });
+
+  it('clicking a node shows its details and progress; Escape closes them', async () => {
+    const user = userEvent.setup();
+    renderPage({});
+    await user.click(screen.getByRole('button', { name: /^Swift Tongue,/ }));
+    const details = screen.getByRole('region', { name: 'Swift Tongue' });
+    expect(details).toHaveTextContent('Reach 75 WPM');
+    expect(details).toHaveTextContent('Reward: +75 XP');
+    expect(within(details).getByRole('progressbar')).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('region', { name: 'Swift Tongue' })).toBeNull();
+
+    await user.click(screen.getAllByRole('button', { name: 'Undiscovered secret achievement' })[0]!);
+    expect(screen.getByRole('region', { name: 'Undiscovered' })).toHaveTextContent('Reward: ???');
   });
 });
 

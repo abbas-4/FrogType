@@ -110,6 +110,55 @@ html[data-typing] .focus-hide {
   pointer-events: none;
 }
 
+/* achievement map: nodes lift on hover, ring on focus/selection, ripple once when newly unlocked */
+.ach-node {
+  cursor: pointer;
+  outline: none;
+}
+.ach-node .ach-pad {
+  transform-box: fill-box;
+  transform-origin: center;
+  transition: transform 150ms ease-out;
+}
+.ach-node:hover .ach-pad,
+.ach-node:focus-visible .ach-pad {
+  transform: scale(1.08);
+}
+.ach-node .ach-ring {
+  opacity: 0;
+  transition: opacity 150ms;
+}
+.ach-node:focus-visible .ach-ring,
+.ach-node[aria-pressed="true"] .ach-ring {
+  opacity: 0.9;
+}
+.ach-ripple {
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: ach-ripple 1.8s ease-out 0.4s 3;
+}
+@keyframes ach-ripple {
+  from { transform: scale(1); opacity: 0.8; }
+  to { transform: scale(1.9); opacity: 0; }
+}
+/* unlock card: the badge pops in; secrets and legendaries get a slow glint along the border */
+.ach-pop {
+  display: inline-flex;
+  animation: ach-pop 420ms cubic-bezier(0.3, 1.5, 0.6, 1);
+}
+@keyframes ach-pop {
+  from { transform: scale(0.4) rotate(-20deg); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}
+.ach-glint {
+  animation: ach-glint 2.4s ease-in-out 2;
+}
+@keyframes ach-glint {
+  0%, 100% { box-shadow: 0 0 0 0 transparent; }
+  50% { box-shadow: 0 0 22px -4px var(--glint); }
+}
+
 /* reduced motion: system preference or explicit setting */
 @media (prefers-reduced-motion: reduce) {
   html:not([data-motion="off"]) *,
