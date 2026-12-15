@@ -141,6 +141,36 @@ describe('4/15. forged progression and imports', () => {
   });
 });
 
+describe('achievement map', () => {
+  it('a replayed run unlocks achievements whose XP is paid once, however often progress syncs', async () => {
+    const u = await newUser({ public_profile: true });
+    const { ch, r } = await rankedRun(u);
+    expect((await u.c.rpc('submit_test', { payload: payloadFor(r, ch.id) })).data).toMatchObject({ verified: true });
+    for (let i = 0; i < 3; i++) expect((await u.c.rpc('sync_progress')).error).toBeNull();
+
+    const { data: unlocked } = await u.c.from('user_achievements').select('achievement_id, verified');
+    expect(unlocked).toContainEqual({ achievement_id: 'first-test', verified: true });
+    const { data: xp } = await u.c.from('xp_transactions').select('key, amount').like('key', 'achievement:%');
+    expect(xp!.map((x) => x.key).sort()).toEqual(unlocked!.map((a) => `achievement:${a.achievement_id}`).sort());
+    expect(xp!.find((x) => x.key === 'achievement:first-test')!.amount).toBe(25);
+    const { data: pub } = await anon().rpc('get_public_profile', { p_username: u.username });
+    expect(pub.achievements).toContain('first-test');
+  });
+
+  it('secrets are not in the catalogue the API serves; unverified play earns no test achievements', async () => {
+    const u = await newUser();
+    const { data: catalogue, error } = await u.c.from('achievements').select('id');
+    expect(error).toBeNull();
+    expect(catalogue!.length).toBeGreaterThanOrEqual(25);
+    expect(catalogue!.some((a) => a.id.startsWith('secret-'))).toBe(false);
+
+    // consistency is client-reported: without a replayed run it unlocks nothing on the server
+    await u.c.rpc('submit_test', { payload: { ...unverified(70), accuracy: 99, consistency: 95 } });
+    await u.c.rpc('sync_progress');
+    expect((await u.c.from('user_achievements').select('achievement_id')).data).toEqual([]);
+  });
+});
+
 describe('10/13. friends and privacy', () => {
   it('third parties cannot accept requests; private profiles stay private', async () => {
     const [a, b, eve] = [await newUser(), await newUser(), await newUser()];

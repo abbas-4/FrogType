@@ -113,4 +113,18 @@ export interface Progress {
   customTexts: { id: string; title: string; text: string }[];
   /** ids of tests not yet uploaded to the cloud */
   pendingSync: string[];
+  /** every valid test finished on this profile, kept when old tests leave history (never shrinks) */
+  totals: PracticeTotals;
+  /** signed in: what the server last reported for the account (all devices) */
+  cloud?: CloudProgress;
+}
+
+export interface PracticeTotals {
+  tests: number;
+  ms: number;
+}
+
+export interface CloudProgress extends PracticeTotals {
+  /** achievement id -> verified, for every achievement the server has recorded */
+  achievements: Record<string, boolean>;
 }

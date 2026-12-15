@@ -1,5 +1,6 @@
-import type { ReactNode } from 'react';
-import type { Achievement } from '../domain/achievements';
+import type { ComponentType, ReactNode } from 'react';
+import { Activity, Award, Compass, Crosshair, DoorOpen, Equal, Hourglass, Languages, LifeBuoy, Mountain, Palette, Rocket, Shield, Sprout, Sun, Timer, TrendingUp, Trophy, Waves, Zap, type LucideProps } from 'lucide-react';
+import type { AchievementIconKey } from '../domain/achievements';
 
 /** Number drawn inside an icon; part of the accent layer. */
 const num = (n: string, y: number, size: number, x = 12) => (
@@ -28,7 +29,9 @@ const speedometer = (n: string): [ReactNode, ReactNode] => [
 ];
 
 /** [outline, accent]: outline takes the card's text color, accent turns brand green once unlocked. */
-const icons: Record<Achievement['icon'], [ReactNode, ReactNode]> = {
+const icons: Partial<Record<AchievementIconKey, [ReactNode, ReactNode]>> = {
+  'speed-30': speedometer('30'),
+  'speed-125': speedometer('125'),
   'doc-check': [
     <>
       <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" />
@@ -87,12 +90,22 @@ const icons: Record<Achievement['icon'], [ReactNode, ReactNode]> = {
   ],
 };
 
-export function AchievementIcon({ icon, size = 20, unlocked = true }: { icon: Achievement['icon']; size?: number; unlocked?: boolean }) {
-  const [outline, accent] = icons[icon];
+/** Later achievements use stock icons in the same stroke weight. */
+const stock: Partial<Record<AchievementIconKey, ComponentType<LucideProps>>> = {
+  activity: Activity, crosshair: Crosshair, mountain: Mountain, timer: Timer, hourglass: Hourglass, waves: Waves, sprout: Sprout,
+  sun: Sun, 'trending-up': TrendingUp, award: Award, trophy: Trophy, rocket: Rocket, zap: Zap, palette: Palette, equal: Equal,
+  languages: Languages, compass: Compass, 'door-open': DoorOpen, shield: Shield, 'life-buoy': LifeBuoy,
+};
+
+/** mono: draw everything in currentColor (on a coloured badge the green accent would clash). */
+export function AchievementIcon({ icon, size = 20, unlocked = true, mono = false }: { icon: AchievementIconKey; size?: number; unlocked?: boolean; mono?: boolean }) {
+  const Stock = stock[icon];
+  if (Stock) return <Stock size={size} strokeWidth={1.75} aria-hidden="true" data-icon={icon} className={unlocked && !mono ? 'text-brand' : undefined} />;
+  const [outline, accent] = icons[icon]!;
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" data-icon={icon}>
       {outline}
-      <g className={unlocked ? 'text-brand' : undefined}>{accent}</g>
+      <g className={unlocked && !mono ? 'text-brand' : undefined}>{accent}</g>
     </svg>
   );
 }

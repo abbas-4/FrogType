@@ -1,5 +1,5 @@
 import type { Progress, TestResult, XpTransaction } from '../types';
-import { newlyUnlocked, type Achievement } from './achievements';
+import { achievementById, achievementXpKey, newlyUnlocked, xpFor, type Achievement } from './achievements';
 import { meetsTarget, type DailyChallenge } from './daily';
 import { localDay } from './dates';
 import type { Lesson } from './lessons';
@@ -43,7 +43,8 @@ export function recordResult(progress: Progress, result: TestResult, ctx: Record
   const txs: XpTransaction[] = [{ key: `test:${result.id}`, amount: xpForTest(result), reason: 'Completed test', at }];
 
   const prevBest = bestFor(progress.history, result.mode, result.mode2);
-  const personalBest = (result.mode === 'time' || result.mode === 'words') && prevBest > 0 && result.wpm > prevBest;
+  // at least 1 WPM better, as the server counts it: no personal bests (or Record Breaker) farmed in 0.01 steps
+  const personalBest = (result.mode === 'time' || result.mode === 'words') && prevBest > 0 && result.wpm >= prevBest + 1;
   if (personalBest) txs.push({ key: `pr:${result.id}`, amount: XP.personalBest, reason: 'New personal best', at });
 
   const history = [...progress.history, result].slice(-HISTORY_LIMIT);
@@ -98,25 +99,39 @@ export function recordResult(progress: Progress, result: TestResult, ctx: Record
   });
 
   const { ledger, added } = addXp(progress.xp, txs);
-  let next: Progress = {
-    ...progress,
-    history,
-    lessons,
-    daily,
-    xp: ledger,
-  };
-  const unlocked = newlyUnlocked({ progress: next, currentStreak: streaks.current, longestStreak: streaks.longest });
-  if (unlocked.length) {
-    next = { ...next, achievements: { ...next.achievements, ...Object.fromEntries(unlocked.map((a) => [a.id, at])) } };
-  }
+  const totals = { tests: progress.totals.tests + 1, ms: progress.totals.ms + result.durationMs };
+  const reconciled = reconcileAchievements({ ...progress, history, lessons, daily, xp: ledger, totals }, ctx.now);
+  const next = reconciled.progress;
   return {
     progress: next,
-    xpAdded: added,
-    unlocked,
+    xpAdded: [...added, ...reconciled.xpAdded],
+    unlocked: reconciled.unlocked,
     personalBest,
     lessonPassed,
     dailyCompleted,
     levelBefore,
     levelAfter: levelFromXp(totalXp(next.xp)).level,
   };
+}
+
+export interface ReconcileOutcome {
+  progress: Progress;
+  unlocked: Achievement[];
+  /** XP for this call's unlocks plus any unlocked achievement that had not paid its reward yet (e.g. unlocked before rewards existed) */
+  xpAdded: XpTransaction[];
+}
+
+/** Pure: unlocks every achievement whose conditions hold and pays each unlocked achievement's XP once (keyed `achievement:<id>`). */
+export function reconcileAchievements(progress: Progress, now: Date): ReconcileOutcome {
+  const at = now.toISOString();
+  const streaks = calcStreaks(activityDays(progress.history), localDay(now));
+  const unlocked = newlyUnlocked({ progress, currentStreak: streaks.current, longestStreak: streaks.longest });
+  const achievements = unlocked.length ? { ...progress.achievements, ...Object.fromEntries(unlocked.map((a) => [a.id, at])) } : progress.achievements;
+  const txs = Object.keys(achievements).flatMap((id) => {
+    const a = achievementById(id);
+    return a ? [{ key: achievementXpKey(id), amount: xpFor(a), reason: `Achievement: ${a.title}`, at }] : [];
+  });
+  const { ledger, added } = addXp(progress.xp, txs);
+  if (!unlocked.length && !added.length) return { progress, unlocked, xpAdded: added };
+  return { progress: { ...progress, achievements, xp: ledger }, unlocked, xpAdded: added };
 }

@@ -1,4 +1,4 @@
-import type { DailyRecord, LessonProgress, Progress, Sample, Settings, TestResult, XpTransaction } from '../types';
+import type { CloudProgress, DailyRecord, LessonProgress, PracticeTotals, Progress, Sample, Settings, TestResult, XpTransaction } from '../types';
 
 export const SETTINGS_KEY = 'frogtype:settings';
 /** Guest (signed-out) progress. Signed-in users each get their own key, see progressKey(). */
@@ -41,6 +41,7 @@ export const emptyProgress = (): Progress => ({
   daily: {},
   customTexts: [],
   pendingSync: [],
+  totals: { tests: 0, ms: 0 },
 });
 
 const oneOf = <T extends string>(v: unknown, allowed: readonly T[], fallback: T): T =>
@@ -184,6 +185,7 @@ export function sanitizeProgress(raw: unknown): Progress {
     ? r.history.slice(-HISTORY_MAX * 2).map(sanitizeTest).filter((t): t is TestResult => t !== null).slice(-HISTORY_MAX)
     : [];
   const ids = new Set(history.map((t) => t.id));
+  const cloud = sanitizeCloud(r.cloud);
   return {
     version: 1,
     history,
@@ -199,7 +201,31 @@ export function sanitizeProgress(raw: unknown): Progress {
       : [],
     // only ids of tests that still exist locally can be queued
     pendingSync: Array.isArray(r.pendingSync) ? [...new Set(r.pendingSync.filter((x): x is string => typeof x === 'string' && ids.has(x)))] : [],
+    totals: sanitizeTotals(r.totals) ?? historyTotals(history),
+    ...(cloud ? { cloud } : {}),
   };
+}
+
+const MAX_TESTS = 10_000_000;
+const MAX_MS = MAX_TESTS * 3_600_000;
+
+function sanitizeTotals(v: unknown): PracticeTotals | null {
+  if (!v || typeof v !== 'object') return null;
+  const t = v as Record<string, unknown>;
+  return isNum(t.tests, 0, MAX_TESTS) && isNum(t.ms, 0, MAX_MS) ? { tests: Math.floor(t.tests), ms: t.ms } : null;
+}
+
+/** Progress saved before running totals existed starts from the history it still has. */
+function historyTotals(history: TestResult[]): PracticeTotals {
+  const v = history.filter((t) => t.valid);
+  return { tests: v.length, ms: v.reduce((s, t) => s + t.durationMs, 0) };
+}
+
+function sanitizeCloud(v: unknown): CloudProgress | null {
+  const t = sanitizeTotals(v);
+  if (!t) return null;
+  const achievements = record((v as Record<string, unknown>).achievements, 100, (_k, x) => (typeof x === 'boolean' ? x : null));
+  return { ...t, achievements };
 }
 
 function read(key: string): unknown {

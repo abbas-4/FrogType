@@ -4,6 +4,7 @@ import { authStore, onSignedIn } from '../state/auth';
 import { progressOwner, progressStore } from '../state/store';
 import { emptyProgress, loadProgress, saveProgress } from '../persistence/storage';
 import type { TestResult } from '../types';
+import { refreshAchievements } from './achievements';
 import { importTests, mergeSnapshot, pullCloud, submitTest, syncProgress } from './cloud';
 import { errorMessage, pinnedClient, supabase } from './supabase';
 
@@ -115,7 +116,10 @@ export async function syncNow(): Promise<void> {
     if (!run.current()) return;
     const cloud = await pullCloud(run.uid, run.api);
     if (!run.current()) return;
-    progressStore.set((cur) => mergeSnapshot(cur, cloud));
+    const onServer = new Set(cloud.tests.map((t) => t.id));
+    // a test whose upload landed but whose reply was lost is already on the server: never count it as still waiting
+    progressStore.set((cur) => mergeSnapshot({ ...cur, pendingSync: cur.pendingSync.filter((id) => !onServer.has(id)) }, cloud));
+    refreshAchievements(); // history from other devices may complete achievements this device hasn't seen
     set({ status: 'idle', lastSyncAt: new Date().toISOString() });
   } catch (e) {
     if (myGen !== generation) return;
@@ -157,7 +161,12 @@ export async function acceptMigration(): Promise<void> {
     if (!run.current()) return;
     progressStore.set((cur) => {
       const merged = mergeSnapshot(cur, { tests: guest.history, xp: guest.xp, achievements: guest.achievements, lessons: guest.lessons, daily: guest.daily });
-      return { ...merged, customTexts: [...merged.customTexts, ...guest.customTexts.filter((g) => !merged.customTexts.some((c) => c.id === g.id))].slice(-30) };
+      return {
+        ...merged,
+        customTexts: [...merged.customTexts, ...guest.customTexts.filter((g) => !merged.customTexts.some((c) => c.id === g.id))].slice(-30),
+        // the guest's practice moves into the account once: the guest copy is emptied right below
+        totals: { tests: cur.totals.tests + guest.totals.tests, ms: cur.totals.ms + guest.totals.ms },
+      };
     });
     saveProgress(emptyProgress(), null);
     setDecision(run.uid, 'done');

@@ -6,6 +6,7 @@ import { Card, Notice, Stat } from '../components/ui';
 import { achievements } from '../domain/achievements';
 import { levelFromXp } from '../domain/progression';
 import { getPublicProfile, type PublicProfile } from '../services/social';
+import { useProgress } from '../state/store';
 import { errorMessage, isSupabaseConfigured } from '../services/supabase';
 
 export default function PublicProfilePage() {
@@ -28,6 +29,9 @@ export default function PublicProfilePage() {
 
 export function ProfileCard({ p }: { p: PublicProfile }) {
   const lvl = levelFromXp(p.total_xp);
+  // The server already lists a secret only to someone who found it too; never show one this viewer hasn't found.
+  const mine = useProgress().achievements;
+  const shown = achievements.filter((a) => p.achievements.includes(a.id) && (!a.secret || mine[a.id]));
   return (
     <div>
       <div className="mb-6 flex items-center gap-4">
@@ -44,17 +48,15 @@ export function ProfileCard({ p }: { p: PublicProfile }) {
         <Card><Stat label="avg accuracy" value={`${Number(p.avg_accuracy).toFixed(1)}%`} /></Card>
         <Card><Stat label="tests" value={p.total_tests} /></Card>
         <Card><Stat label="streak" value={`${p.current_streak}d`} /></Card>
-        <Card><Stat label="achievements" value={p.achievements.length} /></Card>
+        <Card><Stat label="achievements" value={shown.length} /></Card>
       </div>
       <ul className="mt-6 flex flex-wrap gap-2">
-        {achievements
-          .filter((a) => p.achievements.includes(a.id))
-          .map((a) => (
-            <li key={a.id} className="inline-flex items-center gap-2 rounded-full bg-surface px-3 py-1 text-sm text-text">
-              <span className="text-brand"><AchievementIcon icon={a.icon} size={14} /></span>
-              {a.title}
-            </li>
-          ))}
+        {shown.map((a) => (
+          <li key={a.id} className="inline-flex items-center gap-2 rounded-full bg-surface px-3 py-1 text-sm text-text">
+            <span className="text-brand"><AchievementIcon icon={a.icon} size={14} /></span>
+            {a.title}
+          </li>
+        ))}
       </ul>
     </div>
   );
