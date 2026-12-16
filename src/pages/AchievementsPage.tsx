@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
-import { X } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type RefObject } from 'react';
+import { LocateFixed, Minus, Plus, X } from 'lucide-react';
 import { Card, PageTitle } from '../components/ui';
 import { Pad, PadBadge } from '../components/LilyPad';
 import { BRANCH_COLOR, branchTitle, type PadState } from '../components/achievementStyle';
+import { CENTER_R, MAP_BOUNDS, MAP_LINKS, MAP_POS, NODE_EXTENT, NODE_R, pathStart, type Point } from '../domain/achievementMap';
 import { BRANCHES, achievements, xpFor, type Achievement, type Measure, type Tier } from '../domain/achievements';
 import { localDay } from '../domain/dates';
 import { levelFromXp, totalXp } from '../domain/progression';
@@ -90,8 +91,7 @@ export default function AchievementsPage() {
   // "next up" never lists secrets, so these ids are never neutral keys
   const focusNode = (id: string) => {
     setSelected(id);
-    const wide = typeof window.matchMedia === 'function' && window.matchMedia(MAP_MEDIA).matches;
-    document.getElementById(wide ? `node-${id}` : `row-${id}`)?.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
+    document.getElementById('achievement-map')?.scrollIntoView?.({ block: 'center', behavior: 'smooth' }); // the map then brings the node into view
   };
 
   return (
@@ -259,93 +259,209 @@ const nodeLabel = (n: NodeView) =>
     ? `Undiscovered secret achievement ${n.key.slice('secret-'.length)}`
     : `${n.a.title}, ${branchTitle(n.a.branch)}, ${TIER_LABEL[n.a.tier]}, ${n.at ? 'unlocked' : n.m ? `locked, ${Math.floor(n.ratio * 100)}% there` : 'locked'}`;
 
-// ---------------------------------------------------------------- the map (laptops and landscape tablets)
-/** Below this the labels would shrink under ~9 px, so portrait tablets and phones get the trails instead. */
-const MAP_MEDIA = '(min-width: 1024px)';
-const W = 1000;
-const H = 700;
-const CX = W / 2;
-const CY = H / 2;
-const NODE_R = 27;
-const CENTER_R = 58;
-const ANGLE = { speed: 0, precision: -42, milestones: -90, records: -138, learning: 180, daily: 138, streak: 90, endurance: 42 } as const;
-const ringR = (k: number) => 118 + (k - 1) * 72;
-const at = (deg: number, r: number) => ({ x: CX + Math.cos((deg * Math.PI) / 180) * r * 1.13, y: CY + Math.sin((deg * Math.PI) / 180) * r * 0.82 });
-// bridges sit between the paths they join; secrets float in the gaps, unconnected
-const FIXED: Record<string, { x: number; y: number }> = {
-  'combo-triple': at(-20, ringR(3)),
-  'combo-renaissance': at(-114, ringR(3)),
-  'secret-mirror': at(-66, 330),
-  'secret-barely': at(21, 340),
-  'secret-polyglot': at(66, 330),
-  'secret-explorer': at(114, 330),
-  'secret-comeback': at(159, 340),
-  'secret-untouchable': at(-159, 340),
-};
-
-interface Edge {
-  from: { x: number; y: number };
-  to: { x: number; y: number };
-  color: string;
-  /** lit: the far end is unlocked; open: the near end is, so this is the next step; dark: neither */
-  kind: 'lit' | 'open' | 'dark';
+// ---------------------------------------------------------------- the map: a pannable, zoomable canvas
+/** screen = world × k + (x, y), in CSS px of the map viewport; the frog is at world (0, 0) */
+interface View {
+  x: number;
+  y: number;
+  k: number;
 }
+/** the first view never starts smaller than this: below it labels drop under ~8.5 px */
+const READABLE = 0.8;
+const MAX_ZOOM = 2.4;
+const ZOOM_STEP = 1.4;
+/** how far a press may wander before it becomes a drag (and stops being a click) */
+const DRAG_SLOP = 5;
+/** before the viewport is measured (and in tests) */
+const FALLBACK = { w: 1000, h: 640 };
+const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+const fitZoom = (w: number, h: number) => Math.min(w / (MAP_BOUNDS.maxX - MAP_BOUNDS.minX), h / (MAP_BOUNDS.maxY - MAP_BOUNDS.minY));
+const zoomRange = (w: number, h: number) => [Math.min(fitZoom(w, h), READABLE) * 0.9, MAX_ZOOM] as const;
 
-function layout(nodes: NodeView[]) {
-  const pos = new Map<string, { x: number; y: number }>();
-  const edges: Edge[] = [];
-  const byId = new Map(nodes.map((n) => [n.a.id, n]));
-  for (const b of BRANCHES) {
-    const path = nodes.filter((n) => n.a.branch === b.id);
-    path.forEach((n, i) => {
-      const p = at(ANGLE[b.id], ringR(i + 1));
-      pos.set(n.a.id, p);
-      const prev = path[i - 1];
-      const from = prev ? pos.get(prev.a.id)! : at(ANGLE[b.id], CENTER_R / 0.9);
-      edges.push({ from, to: p, color: BRANCH_COLOR[b.id], kind: n.at ? 'lit' : !prev || prev.at ? 'open' : 'dark' });
+/** The opening view: the whole map if it fits at a readable size, else your frog in the middle at that size. */
+function homeView(w: number, h: number): View {
+  const fit = fitZoom(w, h);
+  if (fit >= READABLE) {
+    const k = Math.min(fit, 1);
+    return { k, x: w / 2 - ((MAP_BOUNDS.minX + MAP_BOUNDS.maxX) / 2) * k, y: h / 2 - ((MAP_BOUNDS.minY + MAP_BOUNDS.maxY) / 2) * k };
+  }
+  return { k: READABLE, x: w / 2, y: h / 2 };
+}
+/** Zoom stays in range, and the middle of the viewport stays over the map, so it can never be dragged out of sight. */
+function clampView(v: View, w: number, h: number): View {
+  const k = clamp(v.k, ...zoomRange(w, h));
+  const cx = clamp((w / 2 - v.x) / v.k, MAP_BOUNDS.minX, MAP_BOUNDS.maxX);
+  const cy = clamp((h / 2 - v.y) / v.k, MAP_BOUNDS.minY, MAP_BOUNDS.maxY);
+  return k === v.k && cx === (w / 2 - v.x) / v.k && cy === (h / 2 - v.y) / v.k ? v : { k, x: w / 2 - cx * k, y: h / 2 - cy * k };
+}
+/** zoom to k keeping the world point under screen point (px, py) where it is */
+const zoomAbout = (v: View, k: number, px: number, py: number): View => ({ k, x: px - (px - v.x) * (k / v.k), y: py - (py - v.y) * (k / v.k) });
+
+/**
+ * Pan and zoom state for the map viewport. Drags and pinches follow the pointer exactly; wheel, buttons and
+ * keyboard ease towards their target (moving x, y and k together keeps the point under the cursor still).
+ */
+function useCanvas() {
+  const svg = useRef<SVGSVGElement>(null);
+  const [size, setSize] = useState(FALLBACK);
+  const [view, setView] = useState(() => homeView(FALLBACK.w, FALLBACK.h));
+  const [dragging, setDragging] = useState(false);
+  const r = useRef({ size: FALLBACK, cur: view, target: view, frame: 0, measured: false });
+
+  const api = useMemo(() => {
+    const st = r.current;
+    const hasRaf = typeof requestAnimationFrame === 'function';
+    const nextFrame = (cb: () => void) => (hasRaf ? requestAnimationFrame(cb) : (setTimeout(cb, 16) as unknown as number));
+    const show = (v: View) => {
+      st.cur = v;
+      setView(v);
+    };
+    const step = () => {
+      const { cur, target } = st;
+      const done = Math.abs(target.k - cur.k) < 1e-4 && Math.abs(target.x - cur.x) < 0.3 && Math.abs(target.y - cur.y) < 0.3;
+      show(done ? target : { k: cur.k + (target.k - cur.k) * 0.25, x: cur.x + (target.x - cur.x) * 0.25, y: cur.y + (target.y - cur.y) * 0.25 });
+      st.frame = done ? 0 : nextFrame(step);
+    };
+    /** move to v: at once (following a finger) or eased */
+    const go = (v: View, smooth = true) => {
+      const c = clampView(v, st.size.w, st.size.h);
+      st.target = c;
+      if (!smooth) {
+        if (st.frame) (hasRaf ? cancelAnimationFrame : clearTimeout)(st.frame);
+        st.frame = 0;
+        show(c);
+      } else if (!st.frame) st.frame = nextFrame(step);
+    };
+    const zoomBy = (f: number, px = st.size.w / 2, py = st.size.h / 2) => go(zoomAbout(st.target, st.target.k * f, px, py));
+    /** bring a world point into view (with room around it), centring it if it is off screen */
+    const reveal = (p: Point, room = NODE_EXTENT + 16) => {
+      const { w, h } = st.size;
+      const t = st.target;
+      const [sx, sy] = [p.x * t.k + t.x, p.y * t.k + t.y];
+      const m = room * t.k;
+      if (sx < m || sx > w - m || sy < m || sy > h - m) go({ ...t, x: w / 2 - p.x * t.k, y: h / 2 - p.y * t.k });
+    };
+    return { show, go, zoomBy, reveal, home: () => go(homeView(st.size.w, st.size.h)) };
+  }, []);
+
+  // measure the viewport: the first size opens on the home view, later ones keep the same spot in the middle
+  useEffect(() => {
+    const el = svg.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const st = r.current;
+    const ro = new ResizeObserver(([e]) => {
+      const { width: w, height: h } = e!.contentRect;
+      if (!w || !h) return;
+      const old = st.size;
+      st.size = { w, h };
+      setSize(st.size);
+      if (!st.measured) {
+        st.measured = true;
+        return api.go(homeView(w, h), false);
+      }
+      const v = st.target;
+      api.go({ k: v.k, x: v.x + (w - old.w) / 2, y: v.y + (h - old.h) / 2 }, false);
     });
-  }
-  for (const [id, p] of Object.entries(FIXED)) pos.set(id, p);
-  for (const n of nodes) {
-    for (const link of n.a.links ?? []) {
-      const parent = byId.get(link)!;
-      edges.push({ from: pos.get(link)!, to: pos.get(n.a.id)!, color: BRANCH_COLOR[parent.a.branch], kind: n.at ? 'lit' : parent.at ? 'open' : 'dark' });
-    }
-  }
-  return { pos, edges };
-}
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [api]);
 
-const ARROWS: Record<string, { x: number; y: number }> = { ArrowRight: { x: 1, y: 0 }, ArrowLeft: { x: -1, y: 0 }, ArrowUp: { x: 0, y: -1 }, ArrowDown: { x: 0, y: 1 } };
+  // wheel and trackpad: zoom about the pointer (a pinch arrives as a wheel event with ctrlKey). Not passive, so
+  // the page does not scroll underneath while the pointer is over the map.
+  useEffect(() => {
+    const el = svg.current;
+    if (!el) return;
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      const b = el.getBoundingClientRect();
+      const px = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? b.height : 1);
+      api.zoomBy(Math.exp(-px * (e.ctrlKey ? 0.01 : 0.0015)), e.clientX - b.left, e.clientY - b.top);
+    };
+    el.addEventListener('wheel', onWheel, { passive: false });
+    return () => el.removeEventListener('wheel', onWheel);
+  }, [api]);
 
-/** The node an arrow key leads to: ahead in that direction, preferring the closest and the least off-axis. */
-function neighbour(from: { x: number; y: number }, dir: { x: number; y: number }, pos: Map<string, { x: number; y: number }>, self: string): string | null {
-  let best: string | null = null;
-  let bestScore = Infinity;
-  for (const [id, q] of pos) {
-    if (id === self) continue;
-    const dx = q.x - from.x;
-    const dy = q.y - from.y;
-    const ahead = dx * dir.x + dy * dir.y;
-    if (ahead <= 1) continue;
-    const score = ahead + 2.5 * Math.abs(dx * dir.y - dy * dir.x);
-    if (score < bestScore) [best, bestScore] = [id, score];
-  }
-  return best;
+  // drag with one pointer (mouse, pen or finger), pinch with two; a press that moved never counts as a click
+  const g = useRef<{ pts: Map<number, Point>; start: View; at: Point; spread: number; moved: boolean; swallow: boolean }>({ pts: new Map(), start: view, at: { x: 0, y: 0 }, spread: 1, moved: false, swallow: false });
+  const local = (e: ReactPointerEvent) => {
+    const b = svg.current!.getBoundingClientRect();
+    return { x: e.clientX - b.left, y: e.clientY - b.top };
+  };
+  const anchor = () => {
+    const pts = [...g.current.pts.values()];
+    g.current.start = r.current.cur;
+    g.current.at = pts.length > 1 ? { x: (pts[0]!.x + pts[1]!.x) / 2, y: (pts[0]!.y + pts[1]!.y) / 2 } : pts[0]!;
+    g.current.spread = pts.length > 1 ? Math.max(1, Math.hypot(pts[0]!.x - pts[1]!.x, pts[0]!.y - pts[1]!.y)) : 1;
+  };
+  const handlers = {
+    onPointerDown: (e: ReactPointerEvent<SVGSVGElement>) => {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      if (g.current.pts.size === 0) [g.current.moved, g.current.swallow] = [false, false];
+      g.current.pts.set(e.pointerId, local(e));
+      anchor();
+    },
+    onPointerMove: (e: ReactPointerEvent<SVGSVGElement>) => {
+      const s = g.current;
+      if (!s.pts.has(e.pointerId)) return;
+      s.pts.set(e.pointerId, local(e));
+      const pts = [...s.pts.values()];
+      const at = pts.length > 1 ? { x: (pts[0]!.x + pts[1]!.x) / 2, y: (pts[0]!.y + pts[1]!.y) / 2 } : pts[0]!;
+      if (!s.moved) {
+        if (pts.length < 2 && Math.hypot(at.x - s.at.x, at.y - s.at.y) < DRAG_SLOP) return;
+        s.moved = true;
+        setDragging(true);
+        // capture only once it is a drag: capturing on press would retarget the click away from the node
+        for (const id of s.pts.keys()) {
+          try {
+            svg.current?.setPointerCapture?.(id);
+          } catch {
+            // that pointer already ended (or was never active): nothing to capture
+          }
+        }
+      }
+      const k = pts.length > 1 ? s.start.k * (Math.hypot(pts[0]!.x - pts[1]!.x, pts[0]!.y - pts[1]!.y) / s.spread) : s.start.k;
+      const z = zoomAbout(s.start, k, s.at.x, s.at.y);
+      api.go({ k, x: z.x + at.x - s.at.x, y: z.y + at.y - s.at.y }, false);
+    },
+    onPointerUp: (e: ReactPointerEvent<SVGSVGElement>) => {
+      const s = g.current;
+      if (!s.pts.delete(e.pointerId)) return;
+      if (s.moved) s.swallow = true;
+      if (s.pts.size) anchor();
+      else setDragging(false);
+    },
+    onClickCapture: (e: ReactMouseEvent) => {
+      if (!g.current.swallow) return;
+      g.current.swallow = false;
+      e.stopPropagation();
+      e.preventDefault();
+    },
+  };
+  return { svg, size, view, dragging, handlers: { ...handlers, onPointerCancel: handlers.onPointerUp }, ...api };
 }
 
 function ProgressMap({ nodes, level, levelProgress, selected, onSelect }: { nodes: NodeView[]; level: number; levelProgress: number; selected: string | null; onSelect: (id: string | null) => void }) {
-  const { pos, edges } = useMemo(() => layout(nodes), [nodes]);
+  const byId = useMemo(() => new Map(nodes.map((n) => [n.a.id, n])), [nodes]);
+  const edges = useMemo(
+    () =>
+      MAP_LINKS.map((l) => {
+        const to = byId.get(l.to)!;
+        const from = l.from ? byId.get(l.from)! : null;
+        return { from: from ? MAP_POS.get(from.a.id)! : pathStart(l.to), to: MAP_POS.get(l.to)!, color: BRANCH_COLOR[l.colorOf], kind: to.at ? 'lit' : !from || from.at ? 'open' : 'dark' };
+      }),
+    [byId],
+  );
+  const { svg, size, view, dragging, handlers, zoomBy, reveal, home } = useCanvas();
   const wrap = useRef<HTMLDivElement>(null);
   const panel = useRef<HTMLDivElement>(null);
-  const current = nodes.find((n) => n.a.id === selected);
-  const p = current && pos.get(current.a.id);
+  const current = selected ? byId.get(selected) : undefined;
   // roving focus: one node is in the tab order (the open one, else the last one focused); arrows move between them
   const [active, setActive] = useState(nodes[0]!.a.id);
   const tabStop = selected ?? active;
-  const keyOf = (id: string) => nodes.find((n) => n.a.id === id)!.key;
   const focusNode = (id: string) => {
     setActive(id);
-    (document.getElementById(`node-${keyOf(id)}`) as SVGGElement | null)?.focus();
+    reveal(MAP_POS.get(id)!);
+    (document.getElementById(`node-${byId.get(id)!.key}`) as SVGGElement | null)?.focus({ preventScroll: true });
   };
   const close = (restoreFocus: boolean) => {
     if (!selected) return;
@@ -353,10 +469,12 @@ function ProgressMap({ nodes, level, levelProgress, selected, onSelect }: { node
     if (restoreFocus) focusNode(selected);
   };
 
-  // opening moves focus into the details; Escape or the close button hand it back to the node
+  // opening moves focus into the details and brings the node into view; Escape or close hand focus back to the node
   useEffect(() => {
-    if (selected) panel.current?.focus({ preventScroll: true });
-  }, [selected]);
+    if (!selected) return;
+    reveal(MAP_POS.get(selected)!, NODE_EXTENT + 40);
+    panel.current?.focus({ preventScroll: true });
+  }, [selected, reveal]);
 
   useEffect(() => {
     if (!selected) return;
@@ -381,92 +499,152 @@ function ProgressMap({ nodes, level, levelProgress, selected, onSelect }: { node
       else onSelect(id);
       return;
     }
+    const zoom = { '+': ZOOM_STEP, '=': ZOOM_STEP, '-': 1 / ZOOM_STEP }[e.key];
+    if (zoom || e.key === '0') {
+      e.preventDefault();
+      return zoom ? zoomBy(zoom) : home();
+    }
     const dir = ARROWS[e.key];
-    const next = dir ? neighbour(pos.get(id)!, dir, pos, id) : e.key === 'Home' ? nodes[0]!.a.id : e.key === 'End' ? nodes[nodes.length - 1]!.a.id : null;
+    const next = dir ? neighbour(MAP_POS.get(id)!, dir, MAP_POS, id) : e.key === 'Home' ? nodes[0]!.a.id : e.key === 'End' ? nodes[nodes.length - 1]!.a.id : null;
     if (!dir && e.key !== 'Home' && e.key !== 'End') return;
     e.preventDefault();
     if (next) focusNode(next);
   };
 
+  const [lo, hi] = zoomRange(size.w, size.h);
   const ringC = 2 * Math.PI * (CENTER_R + 8);
   return (
-    <section aria-label="Achievement map" className="hidden rounded-lg bg-surface p-4 lg:block lg:p-6">
+    <section id="achievement-map" aria-label="Achievement map" className="rounded-lg bg-surface p-2 sm:p-4 lg:p-6">
       <p id="achievement-map-help" className="sr-only">
-        Use the arrow keys to move between achievements, Enter to open one, and Escape to close it.
+        Drag to move around the map, and scroll or pinch to zoom. Use the arrow keys to move between achievements, Enter to open one, Escape to close it, plus and minus to zoom, and 0 to reset the view.
       </p>
-      <div ref={wrap} className="relative mx-auto max-w-[1100px]">
-        <svg viewBox={`0 0 ${W} ${H}`} className="block h-auto w-full select-none" role="group" aria-label="Achievement paths branching from your frog" aria-describedby="achievement-map-help">
-          <rect width={W} height={H} fill="transparent" onClick={() => close(false)} />
-          {edges.map((e, i) => (
-            <line
-              key={i}
-              x1={e.from.x}
-              y1={e.from.y}
-              x2={e.to.x}
-              y2={e.to.y}
-              stroke={e.kind === 'dark' ? 'var(--ft-sub)' : e.color}
-              strokeOpacity={e.kind === 'lit' ? 0.9 : e.kind === 'open' ? 0.55 : 0.25}
-              strokeWidth={e.kind === 'lit' ? 3 : 2}
-              strokeDasharray={e.kind === 'lit' ? undefined : '1 7'}
-              strokeLinecap="round"
-            />
-          ))}
-
-          {/* you: the frog on its pad, ringed by progress to the next level */}
-          <g aria-hidden="true">
-            <circle cx={CX} cy={CY} r={CENTER_R + 8} fill="none" stroke="var(--ft-surface-2)" strokeWidth={4} />
-            <circle cx={CX} cy={CY} r={CENTER_R + 8} fill="none" stroke="var(--ft-brand)" strokeWidth={4} strokeLinecap="round" strokeDasharray={`${levelProgress * ringC} ${ringC}`} transform={`rotate(-90 ${CX} ${CY})`} />
-            <path d={`M${CX} ${CY}L${CX + CENTER_R * Math.cos(-1.01)} ${CY + CENTER_R * Math.sin(-1.01)}A${CENTER_R} ${CENTER_R} 0 1 1 ${CX + CENTER_R * Math.cos(-1.6)} ${CY + CENTER_R * Math.sin(-1.6)}Z`} fill="var(--ft-brand)" fillOpacity={0.14} stroke="var(--ft-brand)" strokeOpacity={0.6} strokeWidth={1.5} />
-            {[150, 200, 250, 320, 20, 75].map((deg) => (
-              <line key={deg} x1={CX} y1={CY} x2={CX + Math.cos((deg * Math.PI) / 180) * (CENTER_R - 6)} y2={CY + Math.sin((deg * Math.PI) / 180) * (CENTER_R - 6)} stroke="var(--ft-brand)" strokeOpacity={0.18} strokeWidth={1} />
+      <div ref={wrap} className="relative h-[min(72vh,760px)] min-h-[380px] overflow-hidden rounded-md">
+        <svg
+          ref={svg}
+          className={`absolute inset-0 block h-full w-full touch-none select-none ${dragging ? 'cursor-grabbing' : 'cursor-grab'}`}
+          role="group"
+          aria-label="Achievement paths branching from your frog"
+          aria-describedby="achievement-map-help"
+          {...handlers}
+        >
+          <rect width="100%" height="100%" fill="transparent" onClick={() => close(false)} />
+          <g transform={`translate(${view.x} ${view.y}) scale(${view.k})`}>
+            {edges.map((e, i) => (
+              <line
+                key={i}
+                x1={e.from.x}
+                y1={e.from.y}
+                x2={e.to.x}
+                y2={e.to.y}
+                stroke={e.kind === 'dark' ? 'var(--ft-sub)' : e.color}
+                strokeOpacity={e.kind === 'lit' ? 0.9 : e.kind === 'open' ? 0.55 : 0.25}
+                strokeWidth={e.kind === 'lit' ? 3 : 2}
+                strokeDasharray={e.kind === 'lit' ? undefined : '1 7'}
+                strokeLinecap="round"
+              />
             ))}
-            <image href="/favicon.svg" x={CX - 26} y={CY - 26} width={52} height={46} />
-            <rect x={CX - 26} y={CY + CENTER_R - 4} width={52} height={22} rx={11} fill="var(--ft-brand)" />
-            <text x={CX} y={CY + CENTER_R + 11} textAnchor="middle" fontSize={12} fontWeight={700} fill="var(--ft-bg)">
-              LV {level}
-            </text>
-          </g>
 
-          {nodes.map((n) => (
-            <MapNode
-              key={n.a.id}
-              n={n}
-              {...pos.get(n.a.id)!}
-              selected={n.a.id === selected}
-              tabbable={n.a.id === tabStop}
-              onSelect={() => (n.a.id === selected ? close(false) : onSelect(n.a.id))}
-              onFocus={() => setActive(n.a.id)}
-              onKeyDown={(e) => onNodeKey(e, n.a.id)}
-            />
-          ))}
+            {/* you: the frog on its pad, ringed by progress to the next level */}
+            <g aria-hidden="true">
+              <circle r={CENTER_R + 8} fill="none" stroke="var(--ft-surface-2)" strokeWidth={4} />
+              <circle r={CENTER_R + 8} fill="none" stroke="var(--ft-brand)" strokeWidth={4} strokeLinecap="round" strokeDasharray={`${levelProgress * ringC} ${ringC}`} transform="rotate(-90)" />
+              <path d={`M0 0L${CENTER_R * Math.cos(-1.01)} ${CENTER_R * Math.sin(-1.01)}A${CENTER_R} ${CENTER_R} 0 1 1 ${CENTER_R * Math.cos(-1.6)} ${CENTER_R * Math.sin(-1.6)}Z`} fill="var(--ft-brand)" fillOpacity={0.14} stroke="var(--ft-brand)" strokeOpacity={0.6} strokeWidth={1.5} />
+              {[150, 200, 250, 320, 20, 75].map((deg) => (
+                <line key={deg} x2={Math.cos((deg * Math.PI) / 180) * (CENTER_R - 6)} y2={Math.sin((deg * Math.PI) / 180) * (CENTER_R - 6)} stroke="var(--ft-brand)" strokeOpacity={0.18} strokeWidth={1} />
+              ))}
+              <image href="/favicon.svg" x={-26} y={-26} width={52} height={46} />
+              <rect x={-26} y={CENTER_R - 4} width={52} height={22} rx={11} fill="var(--ft-brand)" />
+              <text y={CENTER_R + 11} textAnchor="middle" fontSize={12} fontWeight={700} fill="var(--ft-bg)">
+                LV {level}
+              </text>
+            </g>
+
+            {nodes.map((n) => (
+              <MapNode
+                key={n.a.id}
+                n={n}
+                {...MAP_POS.get(n.a.id)!}
+                selected={n.a.id === selected}
+                tabbable={n.a.id === tabStop}
+                onSelect={() => (n.a.id === selected ? close(false) : onSelect(n.a.id))}
+                onFocus={() => {
+                  setActive(n.a.id);
+                  reveal(MAP_POS.get(n.a.id)!);
+                }}
+                onKeyDown={(e) => onNodeKey(e, n.a.id)}
+              />
+            ))}
+          </g>
         </svg>
 
-        {current && p && (
-          <div
-            ref={panel}
-            id="achievement-details"
-            role="region"
-            tabIndex={-1}
-            aria-live="polite"
-            aria-labelledby="achievement-details-title"
-            className="animate-fade-in absolute z-10 w-64 rounded-lg border bg-bg/95 p-4 shadow-xl backdrop-blur-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-text/60"
-            style={{
-              left: `${(p.x / W) * 100}%`,
-              top: `${(p.y / H) * 100}%`,
-              borderColor: current.state === 'hidden' ? 'var(--ft-surface-2)' : BRANCH_COLOR[current.a.branch],
-              transform: `translate(${p.x > CX ? 'calc(-100% - 2.25rem)' : '2.25rem'}, ${p.y > H * 0.55 ? 'calc(-100% + 1.5rem)' : '-1.5rem'})`,
-            }}
-          >
-            <button type="button" onClick={() => close(true)} aria-label="Close details" className="absolute top-2 right-2 rounded p-1 text-sub hover:text-text focus-visible:outline-2 focus-visible:outline-brand">
-              <X size={14} aria-hidden="true" />
+        <div className="absolute right-2 bottom-2 flex flex-col overflow-hidden rounded-md border border-surface-2 bg-bg/80 backdrop-blur-sm">
+          {[
+            { label: 'Zoom in', icon: Plus, run: () => zoomBy(ZOOM_STEP), off: view.k >= hi - 1e-3 },
+            { label: 'Zoom out', icon: Minus, run: () => zoomBy(1 / ZOOM_STEP), off: view.k <= lo + 1e-3 },
+            { label: 'Reset view', icon: LocateFixed, run: home, off: false },
+          ].map(({ label, icon: Icon, run, off }) => (
+            <button key={label} type="button" onClick={run} disabled={off} aria-label={label} title={label} className="p-2 text-sub transition-colors hover:text-text focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand disabled:opacity-40 disabled:hover:text-sub">
+              <Icon size={16} aria-hidden="true" />
             </button>
-            <Detail n={current} headingId="achievement-details-title" />
-          </div>
-        )}
+          ))}
+        </div>
+
+        {current && <DetailsPanel n={current} at={MAP_POS.get(current.a.id)!} view={view} size={size} panelRef={panel} onClose={() => close(true)} />}
       </div>
       <Legend />
     </section>
   );
+}
+
+/** The open achievement's details, beside its node wherever the map has moved it (across the bottom on phones). */
+function DetailsPanel({ n, at, view, size, panelRef, onClose }: { n: NodeView; at: Point; view: View; size: { w: number; h: number }; panelRef: RefObject<HTMLDivElement | null>; onClose: () => void }) {
+  const PANEL_W = 256;
+  const [sx, sy] = [at.x * view.k + view.x, at.y * view.k + view.y];
+  const gap = NODE_EXTENT * view.k + 12;
+  const narrow = size.w < PANEL_W * 2 + 48;
+  const place: CSSProperties = narrow
+    ? { left: 8, right: 8, bottom: 8 }
+    : {
+        left: clamp(sx < size.w / 2 ? sx + gap : sx - gap - PANEL_W, 8, size.w - PANEL_W - 8),
+        width: PANEL_W,
+        ...(sy < size.h / 2 ? { top: Math.max(8, sy - 24) } : { bottom: Math.max(8, size.h - sy - 24) }),
+      };
+  return (
+    <div
+      ref={panelRef}
+      id="achievement-details"
+      role="region"
+      tabIndex={-1}
+      aria-live="polite"
+      aria-labelledby="achievement-details-title"
+      className="animate-fade-in absolute z-10 max-h-[calc(100%-16px)] overflow-y-auto rounded-lg border bg-bg/95 p-4 shadow-xl backdrop-blur-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-text/60"
+      style={{ ...place, borderColor: n.state === 'hidden' ? 'var(--ft-surface-2)' : BRANCH_COLOR[n.a.branch] }}
+      onPointerDown={(e) => e.stopPropagation()}
+    >
+      <button type="button" onClick={onClose} aria-label="Close details" className="absolute top-2 right-2 rounded p-1 text-sub hover:text-text focus-visible:outline-2 focus-visible:outline-brand">
+        <X size={14} aria-hidden="true" />
+      </button>
+      <Detail n={n} headingId="achievement-details-title" />
+    </div>
+  );
+}
+
+const ARROWS: Record<string, Point> = { ArrowRight: { x: 1, y: 0 }, ArrowLeft: { x: -1, y: 0 }, ArrowUp: { x: 0, y: -1 }, ArrowDown: { x: 0, y: 1 } };
+
+/** The node an arrow key leads to: ahead in that direction, preferring the closest and the least off-axis. */
+function neighbour(from: Point, dir: Point, pos: Map<string, Point>, self: string): string | null {
+  let best: string | null = null;
+  let bestScore = Infinity;
+  for (const [id, q] of pos) {
+    if (id === self) continue;
+    const dx = q.x - from.x;
+    const dy = q.y - from.y;
+    const ahead = dx * dir.x + dy * dir.y;
+    if (ahead <= 1) continue;
+    const score = ahead + 2.5 * Math.abs(dx * dir.y - dy * dir.x);
+    if (score < bestScore) [best, bestScore] = [id, score];
+  }
+  return best;
 }
 
 function MapNode({ n, x, y, selected, tabbable, onSelect, onFocus, onKeyDown }: { n: NodeView; x: number; y: number; selected: boolean; tabbable: boolean; onSelect: () => void; onFocus: () => void; onKeyDown: (e: ReactKeyboardEvent) => void }) {
@@ -499,7 +677,7 @@ function MapNode({ n, x, y, selected, tabbable, onSelect, onFocus, onKeyDown }: 
       )}
       <g className="ach-pad" style={glow}>
         <Pad a={n.a} cx={x} cy={y} r={NODE_R} state={n.state} />
-        {n.at && n.a.secret && <path d={`M${x + 19} ${y - 27}l2 5 5 2-5 2-2 5-2-5-5-2 5-2z`} fill={BRANCH_COLOR.secret} />}
+        {n.at && n.a.secret && <path d={`M${x + NODE_R * 0.7} ${y - NODE_R}l2 5 5 2-5 2-2 5-2-5-5-2 5-2z`} fill={BRANCH_COLOR.secret} />}
         <text x={x} y={y + 3.8} textAnchor="middle" fontSize={n.state === 'hidden' ? 15 : 10.5} fontWeight={700} fill={n.at ? '#14181c' : n.state === 'hidden' ? 'var(--ft-sub)' : 'var(--ft-text)'} fillOpacity={n.at ? 1 : 0.85} aria-hidden="true">
           {n.state === 'hidden' ? '?' : n.a.short}
         </text>
