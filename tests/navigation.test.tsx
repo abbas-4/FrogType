@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { Layout } from '../src/components/Layout';
@@ -272,5 +272,115 @@ describe('public profile achievements', () => {
     expect(container).toHaveTextContent('Mirror Pond');
     expect(container.innerHTML).not.toContain('Polyglot Frog');
     expect(screen.getByText('achievements').parentElement).toHaveTextContent('2');
+  });
+});
+
+describe('achievement map canvas', () => {
+  const renderMap = () => {
+    progressStore.set((p) => ({ ...p, achievements: {} }), false);
+    const r = render(
+      <MemoryRouter>
+        <AchievementsPage />
+      </MemoryRouter>,
+    );
+    const svg = r.container.querySelector<SVGSVGElement>('svg[aria-label="Achievement paths branching from your frog"]')!;
+    const view = () => {
+      const [, x, y, k] = /translate\(([-\d.e]+) ([-\d.e]+)\) scale\(([-\d.e]+)\)/.exec(svg.querySelector(':scope > g')!.getAttribute('transform')!)!.map(Number);
+      return { x: x!, y: y!, k: k! };
+    };
+    return { ...r, svg, view };
+  };
+  const settle = () => act(() => new Promise((res) => setTimeout(res, 600))); // eased moves finish well within this
+  const node = (name: RegExp) => screen.getByRole('button', { name });
+
+  it('dragging moves the map and never opens the achievement it started on', async () => {
+    const { svg, view } = renderMap();
+    const start = view();
+    const pad = node(/^Swift Tongue,/);
+    fireEvent.pointerDown(pad, { pointerId: 1, button: 0, pointerType: 'mouse', clientX: 300, clientY: 300 });
+    fireEvent.pointerMove(svg, { pointerId: 1, pointerType: 'mouse', clientX: 302, clientY: 301 }); // a wobble is still a click
+    expect(view()).toEqual(start);
+    fireEvent.pointerMove(svg, { pointerId: 1, pointerType: 'mouse', clientX: 360, clientY: 260 });
+    fireEvent.pointerUp(svg, { pointerId: 1, pointerType: 'mouse', clientX: 360, clientY: 260 });
+    fireEvent.click(pad);
+    expect(view()).toEqual({ ...start, x: start.x + 60, y: start.y - 40 });
+    expect(document.getElementById('achievement-details')).toBeNull();
+
+    // a press that stays put is still a click
+    fireEvent.pointerDown(pad, { pointerId: 2, button: 0, pointerType: 'mouse', clientX: 360, clientY: 260 });
+    fireEvent.pointerUp(pad, { pointerId: 2, pointerType: 'mouse', clientX: 360, clientY: 260 });
+    fireEvent.click(pad);
+    expect(screen.getByRole('region', { name: 'Swift Tongue' })).toBeInTheDocument();
+  });
+
+  it('cannot be dragged out of sight', () => {
+    const { svg, view } = renderMap();
+    fireEvent.pointerDown(svg, { pointerId: 1, button: 0, pointerType: 'mouse', clientX: 0, clientY: 0 });
+    fireEvent.pointerMove(svg, { pointerId: 1, pointerType: 'mouse', clientX: 50_000, clientY: 50_000 });
+    fireEvent.pointerUp(svg, { pointerId: 1, pointerType: 'mouse' });
+    const v = view();
+    // the middle of the 1000 × 640 viewport is still over the map
+    expect((500 - v.x) / v.k).toBeGreaterThan(-700);
+    expect((320 - v.y) / v.k).toBeGreaterThan(-700);
+  });
+
+  it('zooms with the wheel about the pointer, with a pinch, and with the buttons; reset returns home', async () => {
+    const { svg, view } = renderMap();
+    const home = view();
+    fireEvent.wheel(svg, { deltaY: -200, clientX: 700, clientY: 200 });
+    await settle();
+    const zoomed = view();
+    expect(zoomed.k).toBeGreaterThan(home.k);
+    // the world point under the pointer stayed under it
+    expect((700 - zoomed.x) / zoomed.k).toBeCloseTo((700 - home.x) / home.k, 0);
+    expect((200 - zoomed.y) / zoomed.k).toBeCloseTo((200 - home.y) / home.k, 0);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Reset view' }));
+    await settle();
+    expect(view()).toEqual(home);
+
+    // two fingers spreading apart zoom in
+    fireEvent.pointerDown(svg, { pointerId: 1, pointerType: 'touch', clientX: 400, clientY: 300 });
+    fireEvent.pointerDown(svg, { pointerId: 2, pointerType: 'touch', clientX: 500, clientY: 300 });
+    fireEvent.pointerMove(svg, { pointerId: 2, pointerType: 'touch', clientX: 600, clientY: 300 });
+    fireEvent.pointerUp(svg, { pointerId: 1, pointerType: 'touch' });
+    fireEvent.pointerUp(svg, { pointerId: 2, pointerType: 'touch' });
+    expect(view().k).toBeCloseTo(home.k * 2, 5);
+
+    const zoomIn = screen.getByRole('button', { name: 'Zoom in' });
+    for (let i = 0; i < 8; i++) fireEvent.click(zoomIn);
+    await settle();
+    expect(view().k).toBeCloseTo(2.4, 5); // capped, and the button says so
+    expect(zoomIn).toBeDisabled();
+    const zoomOut = screen.getByRole('button', { name: 'Zoom out' });
+    for (let i = 0; i < 12; i++) fireEvent.click(zoomOut);
+    await settle();
+    expect(zoomOut).toBeDisabled();
+    expect(view().k).toBeLessThan(home.k);
+  });
+
+  it('keyboard: + and - zoom, 0 resets, and moving to a node off screen brings it into view', async () => {
+    const user = userEvent.setup();
+    const { container, view } = renderMap();
+    const home = view();
+    const first = container.querySelector<SVGGElement>('g.ach-node[tabindex="0"]')!;
+    first.focus();
+    await user.keyboard('+');
+    await settle();
+    expect(view().k).toBeGreaterThan(home.k);
+    await user.keyboard('0');
+    await settle();
+    expect(view()).toEqual(home);
+
+    await user.keyboard('{End}');
+    const last = document.activeElement as SVGGElement;
+    await settle();
+    const v = view();
+    const [cx, cy] = [Number(last.querySelector('circle')!.getAttribute('cx')), Number(last.querySelector('circle')!.getAttribute('cy'))];
+    const [sx, sy] = [cx * v.k + v.x, cy * v.k + v.y];
+    expect(sx).toBeGreaterThan(0);
+    expect(sx).toBeLessThan(1000);
+    expect(sy).toBeGreaterThan(0);
+    expect(sy).toBeLessThan(640);
   });
 });
