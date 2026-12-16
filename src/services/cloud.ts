@@ -128,8 +128,11 @@ export async function pullCloud(userId: string, c: SupabaseClient = requireClien
     c.from('challenge_submissions').select('challenge_date, best_wpm, best_accuracy, completed').eq('user_id', userId),
     c.rpc('practice_totals'),
   ]);
-  for (const r of [tests, xp, ach, les, daily, totals]) if (r.error) throw r.error;
-  const t = (totals.data ?? {}) as { tests?: number; ms?: number };
+  for (const r of [tests, xp, ach, les, daily]) if (r.error) throw r.error;
+  // A server without migration 20261216 has no practice_totals (PostgREST: PGRST202). Sync must not depend on it:
+  // totals of 0 make practiceTotals fall back to this device's own count. Any other error still fails the sync.
+  if (totals.error && totals.error.code !== 'PGRST202') throw totals.error;
+  const t = (totals.error ? {} : (totals.data ?? {})) as { tests?: number; ms?: number };
   return {
     tests: (tests.data as Row[]).map(fromRow).filter((t): t is TestResult => t !== null).reverse(),
     xp: (xp.data ?? []).map((x) => ({ key: x.key, amount: x.amount, reason: x.reason, at: x.created_at })),

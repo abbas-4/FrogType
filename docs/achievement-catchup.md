@@ -26,8 +26,8 @@ The migration never recalculates every player itself. It only **queues** every e
 ## Deployment procedure
 
 1. **Rehearse on a copy.** Restore a recent production backup into a staging project and apply the migrations there. Run the script against staging and compare the checks below before and after.
-2. **Apply the migrations** with the normal migration deploy (`supabase db push` or CI). `20261215000000` adds the catalogue and `20261216000000` adds the rules and the queue. Both are quick: the only data change is one `insert … select` that queues profile ids.
-3. **Deploy the web app** built from the same commit. It reads `practice_totals` and the `verified` flag on `user_achievements`, which the migration adds and exposes.
+2. **Apply the migrations before merging.** Vercel deploys the web app as soon as the pull request merges, but migrations only reach production through a manual `supabase db push`. Run it first. `20261215000000` adds the catalogue and `20261216000000` adds the rules and the queue. Both are quick: the only data change is one `insert … select` that queues profile ids.
+3. **Merge, so the web app deploys.** It reads `practice_totals()` for account-wide totals. If the app ever runs against a database without it (deployed first, or a local dev server pointed at production), sync still works and falls back to each device's own totals. Cumulative goals such as Deep Water then only count what that device has seen, until the migration is applied.
 4. **Run the catch-up**, ideally off-peak, from a machine with `psql` and the database connection string (the direct or session-pooler URL, not the transaction pooler):
 
    ```bash
