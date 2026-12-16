@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { achievements, practiceTotals } from '../src/domain/achievements';
 import { recordResult } from '../src/domain/recordResult';
 import { emptyProgress } from '../src/persistence/storage';
+import { mergeSnapshot, pullCloud, submitTest, syncProgress, toPayload } from '../src/services/cloud';
 import type { Progress, TestMode, TestResult } from '../src/types';
 import { anon, newUser, psql } from './helpers';
 
@@ -92,7 +93,6 @@ describe('practice totals', () => {
     const words = { mode: 'words', mode2: 25 } as const; // any duration is plausible for a word-count test
     const tests = [t(0, { ...words, durationMs: 30_000 }), t(0, { ...words, durationMs: 60_000 }), t(1, { ...words, durationMs: 15_000 })];
     for (const r of tests) {
-      const { toPayload } = await import('../src/services/cloud');
       for (let i = 0; i < 2; i++) expect((await u.c.rpc('submit_test', { payload: toPayload(r) })).error?.message).toBeUndefined(); // a retried upload
     }
     for (let i = 0; i < 2; i++) expect((await u.c.rpc('sync_progress')).error).toBeNull();
@@ -118,5 +118,54 @@ describe('public profile response', () => {
     const body = JSON.stringify(pub);
     for (const s of achievements.filter((a) => a.secret)) for (const leak of [s.id, s.title]) expect(body).not.toContain(leak);
     expect((await u.c.rpc('get_public_profile', { p_username: u.username })).data.achievements).toContain('secret-mirror');
+  });
+});
+
+describe('sync against a server without practice_totals (frontend deployed before migration 20261216)', () => {
+  /** Imitates that server on the local stack: the function is renamed away, PostgREST reloads, and both are undone after. */
+  async function withoutPracticeTotals(run: () => Promise<void>) {
+    psql(`alter function public.practice_totals() rename to practice_totals_hidden; notify pgrst, 'reload schema';`);
+    try {
+      await new Promise((r) => setTimeout(r, 1500)); // let PostgREST pick up the reload
+      await run();
+    } finally {
+      psql(`alter function public.practice_totals_hidden() rename to practice_totals; notify pgrst, 'reload schema';`);
+      await new Promise((r) => setTimeout(r, 1500));
+    }
+  }
+
+  it('still uploads queued offline results, pulls the account and keeps this device\'s totals', async () => {
+    const u = await newUser();
+    const words = { mode: 'words', mode2: 25 } as const;
+    const offline = [t(0, { ...words, durationMs: 40_000 }), t(0, { ...words, durationMs: 20_000 })]; // typed while offline
+    const local: Progress = { ...emptyProgress(), history: offline, pendingSync: offline.map((r) => r.id), totals: { tests: 2, ms: 60_000 } };
+
+    await withoutPracticeTotals(async () => {
+      expect((await u.c.rpc('practice_totals')).error?.code).toBe('PGRST202'); // the reported error, from real PostgREST
+      for (const r of offline) await submitTest(r, u.c); // the same steps as syncNow
+      await syncProgress(u.c);
+      const cloud = await pullCloud(u.id, u.c);
+      expect(cloud.tests.map((r) => r.id).sort()).toEqual(offline.map((r) => r.id).sort());
+      const onServer = new Set(cloud.tests.map((r) => r.id));
+      const merged = mergeSnapshot({ ...local, pendingSync: local.pendingSync.filter((id) => !onServer.has(id)) }, cloud);
+      expect(merged.pendingSync).toEqual([]);
+      expect(merged.history).toHaveLength(2); // no duplicates from the merge
+      expect(practiceTotals(merged)).toEqual({ tests: 2, ms: 60_000 }); // this device's count, not zero and not doubled
+    });
+
+    // once the migration is there, the next sync reads the account's totals: the same tests, counted once
+    const cloud = await pullCloud(u.id, u.c);
+    expect(cloud.server).toMatchObject({ tests: 2, ms: 60_000 });
+    expect(practiceTotals(mergeSnapshot({ ...local, pendingSync: [] }, cloud))).toEqual({ tests: 2, ms: 60_000 });
+  });
+
+  it('any other practice_totals error still fails the sync instead of being ignored', async () => {
+    const u = await newUser();
+    psql(`revoke execute on function public.practice_totals() from authenticated;`);
+    try {
+      await expect(pullCloud(u.id, u.c)).rejects.toMatchObject({ code: '42501' });
+    } finally {
+      psql(`grant execute on function public.practice_totals() to authenticated;`);
+    }
   });
 });
