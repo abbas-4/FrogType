@@ -82,17 +82,6 @@ export default function AchievementsPage() {
   const unlocked = nodes.filter((n) => n.at);
   const secrets = nodes.filter((n) => n.a.secret);
   const secretsFound = secrets.filter((n) => n.at).length;
-  const earnedXp = unlocked.reduce((s, n) => s + xpFor(n.a), 0);
-  const possibleXp = nodes.reduce((s, n) => s + xpFor(n.a), 0);
-  const rarest = [...unlocked].sort((x, y) => TIER_RANK[y.a.tier] - TIER_RANK[x.a.tier] || y.at!.localeCompare(x.at!))[0];
-  const nextUp = nodes.filter((n) => n.state === 'locked' && n.m && n.ratio < 1).sort((x, y) => y.ratio - x.ratio).slice(0, 3);
-  const recentXp = [...progress.xp].reverse().slice(0, 12);
-
-  // "next up" never lists secrets, so these ids are never neutral keys
-  const focusNode = (id: string) => {
-    setSelected(id);
-    document.getElementById('achievement-map')?.scrollIntoView?.({ block: 'center', behavior: 'smooth' }); // the map then brings the node into view
-  };
 
   return (
     <div>
@@ -110,86 +99,8 @@ export default function AchievementsPage() {
         Achievements
       </PageTitle>
 
-      <Card className="mb-6">
-        <div className="grid gap-6 md:grid-cols-[minmax(0,1fr)_auto] md:items-end">
-          <div>
-            <div className="flex items-baseline justify-between gap-4">
-              <div className="text-xs uppercase tracking-wider text-sub">level</div>
-              <div className="text-right text-sm text-sub tabular-nums">
-                {lvl.into} / {lvl.needed} XP to level {lvl.level + 1} · {xp} XP total
-              </div>
-            </div>
-            <div className="mt-1 flex items-center gap-4">
-              <div className="text-4xl font-semibold text-brand tabular-nums">{lvl.level}</div>
-              <div className="h-2 flex-1 overflow-hidden rounded-full bg-surface-2" role="progressbar" aria-label="XP to next level" aria-valuenow={lvl.into} aria-valuemin={0} aria-valuemax={lvl.needed}>
-                <div className="h-full bg-brand" style={{ width: `${lvl.progress * 100}%` }} />
-              </div>
-            </div>
-          </div>
-          <dl className="flex flex-wrap gap-x-8 gap-y-3 text-sm">
-            <div>
-              <dt className="text-xs text-sub">achievement xp</dt>
-              <dd className="text-text tabular-nums">
-                {earnedXp} <span className="text-sub">/ {possibleXp}</span>
-              </dd>
-            </div>
-            <div>
-              <dt className="text-xs text-sub">rarest find</dt>
-              <dd className="flex items-center gap-2 text-text">
-                {rarest ? (
-                  <>
-                    <PadBadge a={rarest.a} state="unlocked" size={20} />
-                    {rarest.a.title}
-                  </>
-                ) : (
-                  <span className="text-sub">—</span>
-                )}
-              </dd>
-            </div>
-          </dl>
-        </div>
-
-        {nextUp.length > 0 && (
-          <div className="mt-5 border-t border-surface-2 pt-4">
-            <h2 className="mb-2 text-xs uppercase tracking-wider text-sub">next up</h2>
-            <ul className="grid gap-2 sm:grid-cols-3" aria-label="Closest achievements">
-              {nextUp.map((n) => (
-                <li key={n.a.id}>
-                  <button type="button" onClick={() => focusNode(n.a.id)} className="flex w-full items-center gap-3 rounded-lg bg-surface-2/40 px-3 py-2 text-left transition-colors hover:bg-surface-2/80 focus-visible:outline-2 focus-visible:outline-brand">
-                    <PadBadge a={n.a} state="locked" size={32} />
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-sm text-text">{n.a.title}</span>
-                      <span className="mt-1 block h-1 overflow-hidden rounded-full bg-surface-2">
-                        <span className="block h-full" style={{ width: `${n.ratio * 100}%`, background: BRANCH_COLOR[n.a.branch] }} />
-                      </span>
-                    </span>
-                    <span className="text-xs text-sub tabular-nums">{Math.floor(n.ratio * 100)}%</span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
-      </Card>
-
       <ProgressMap nodes={nodes} level={lvl.level} levelProgress={lvl.progress} selected={selected} onSelect={setSelected} />
       <Trails nodes={nodes} selected={selected} />
-
-      <Card className="mt-6">
-        <h2 className="mb-3 text-sm font-medium text-sub">Recent XP</h2>
-        {recentXp.length === 0 ? (
-          <p className="text-sm text-sub">Complete tests, lessons and daily challenges to earn XP.</p>
-        ) : (
-          <ul className="divide-y divide-surface-2 text-sm">
-            {recentXp.map((t) => (
-              <li key={t.key} className="flex justify-between py-2">
-                <span className="text-text">{t.reason}</span>
-                <span className="text-brand tabular-nums">+{t.amount}</span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </Card>
     </div>
   );
 }
