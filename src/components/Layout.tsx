@@ -245,7 +245,8 @@ export function Layout() {
         </p>
       )}
 
-      <main id="main" key={location.pathname} className="flex-1 animate-fade-in pb-12">
+      {/* a page whose root has data-fill can grow to the footer (the achievement map does) */}
+      <main id="main" key={location.pathname} className="flex-1 animate-fade-in pb-12 has-[>[data-fill]]:flex has-[>[data-fill]]:flex-col">
         <Outlet />
       </main>
 

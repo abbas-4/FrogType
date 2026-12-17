@@ -84,7 +84,7 @@ export default function AchievementsPage() {
   const secretsFound = secrets.filter((n) => n.at).length;
 
   return (
-    <div>
+    <div data-fill className="flex flex-1 flex-col">
       <PageTitle
         sub={
           <>
@@ -273,6 +273,9 @@ function useCanvas() {
         return api.go(homeView(w, h), false);
       }
       const v = st.target;
+      const home = homeView(old.w, old.h);
+      // untouched since it opened: open again for the new size; otherwise keep what was in the middle there
+      if (Math.abs(v.k - home.k) < 1e-6 && Math.abs(v.x - home.x) < 0.5 && Math.abs(v.y - home.y) < 0.5) return api.go(homeView(w, h), false);
       api.go({ k: v.k, x: v.x + (w - old.w) / 2, y: v.y + (h - old.h) / 2 }, false);
     });
     ro.observe(el);
@@ -427,11 +430,11 @@ function ProgressMap({ nodes, level, levelProgress, selected, onSelect }: { node
   const [lo, hi] = zoomRange(size.w, size.h);
   const ringC = 2 * Math.PI * (CENTER_R + 8);
   return (
-    <section id="achievement-map" aria-label="Achievement map" className="rounded-lg bg-surface p-2 sm:p-4 lg:p-6">
+    <section id="achievement-map" aria-label="Achievement map" className="flex flex-[1_0_auto] flex-col rounded-lg bg-surface p-2 sm:p-4 lg:p-6">
       <p id="achievement-map-help" className="sr-only">
         Drag to move around the map, and scroll or pinch to zoom. Use the arrow keys to move between achievements, Enter to open one, Escape to close it, plus and minus to zoom, and 0 to reset the view.
       </p>
-      <div ref={wrap} className="relative h-[min(52vh,520px)] min-h-[320px] overflow-hidden rounded-md">
+      <div ref={wrap} className="relative h-[min(52vh,520px)] min-h-[320px] flex-[1_0_auto] overflow-hidden rounded-md">
         <svg
           ref={svg}
           className={`absolute inset-0 block h-full w-full touch-none select-none ${dragging ? 'cursor-grabbing' : 'cursor-grab'}`}
