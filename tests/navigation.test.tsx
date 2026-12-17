@@ -290,6 +290,11 @@ describe('achievement map canvas', () => {
     };
     return { ...r, svg, view };
   };
+  const near = (a: { x: number; y: number; k: number }, b: { x: number; y: number; k: number }) => {
+    expect(a.x).toBeCloseTo(b.x, 3);
+    expect(a.y).toBeCloseTo(b.y, 3);
+    expect(a.k).toBeCloseTo(b.k, 5);
+  };
   const settle = () => act(() => new Promise((res) => setTimeout(res, 600))); // eased moves finish well within this
   const node = (name: RegExp) => screen.getByRole('button', { name });
 
@@ -303,7 +308,7 @@ describe('achievement map canvas', () => {
     fireEvent.pointerMove(svg, { pointerId: 1, pointerType: 'mouse', clientX: 360, clientY: 260 });
     fireEvent.pointerUp(svg, { pointerId: 1, pointerType: 'mouse', clientX: 360, clientY: 260 });
     fireEvent.click(pad);
-    expect(view()).toEqual({ ...start, x: start.x + 60, y: start.y - 40 });
+    near(view(), { ...start, x: start.x + 60, y: start.y - 40 });
     expect(document.getElementById('achievement-details')).toBeNull();
 
     // a press that stays put is still a click
@@ -337,7 +342,7 @@ describe('achievement map canvas', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Reset view' }));
     await settle();
-    expect(view()).toEqual(home);
+    near(view(), home);
 
     // two fingers spreading apart zoom in
     fireEvent.pointerDown(svg, { pointerId: 1, pointerType: 'touch', clientX: 400, clientY: 300 });
@@ -370,7 +375,7 @@ describe('achievement map canvas', () => {
     expect(view().k).toBeGreaterThan(home.k);
     await user.keyboard('0');
     await settle();
-    expect(view()).toEqual(home);
+    near(view(), home);
 
     await user.keyboard('{End}');
     const last = document.activeElement as SVGGElement;

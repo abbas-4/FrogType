@@ -179,6 +179,8 @@ interface View {
 }
 /** the first view never starts smaller than this: below it labels drop under ~8.5 px */
 const READABLE = 0.8;
+/** smallest zoom the opening view will use to show the whole map; below it (phones) we open on the frog instead */
+const OVERVIEW = 0.35;
 const MAX_ZOOM = 2.4;
 const ZOOM_STEP = 1.4;
 /** how far a press may wander before it becomes a drag (and stops being a click) */
@@ -189,10 +191,10 @@ const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v
 const fitZoom = (w: number, h: number) => Math.min(w / (MAP_BOUNDS.maxX - MAP_BOUNDS.minX), h / (MAP_BOUNDS.maxY - MAP_BOUNDS.minY));
 const zoomRange = (w: number, h: number) => [Math.min(fitZoom(w, h), READABLE) * 0.9, MAX_ZOOM] as const;
 
-/** The opening view: the whole map if it fits at a readable size, else your frog in the middle at that size. */
+/** The opening view: the whole map when it fits at a sensible size (zoom in to read), else your frog in the middle at a readable size. */
 function homeView(w: number, h: number): View {
   const fit = fitZoom(w, h);
-  if (fit >= READABLE) {
+  if (fit >= OVERVIEW) {
     const k = Math.min(fit, 1);
     return { k, x: w / 2 - ((MAP_BOUNDS.minX + MAP_BOUNDS.maxX) / 2) * k, y: h / 2 - ((MAP_BOUNDS.minY + MAP_BOUNDS.maxY) / 2) * k };
   }
@@ -429,7 +431,7 @@ function ProgressMap({ nodes, level, levelProgress, selected, onSelect }: { node
       <p id="achievement-map-help" className="sr-only">
         Drag to move around the map, and scroll or pinch to zoom. Use the arrow keys to move between achievements, Enter to open one, Escape to close it, plus and minus to zoom, and 0 to reset the view.
       </p>
-      <div ref={wrap} className="relative h-[min(72vh,760px)] min-h-[380px] overflow-hidden rounded-md">
+      <div ref={wrap} className="relative h-[min(52vh,520px)] min-h-[320px] overflow-hidden rounded-md">
         <svg
           ref={svg}
           className={`absolute inset-0 block h-full w-full touch-none select-none ${dragging ? 'cursor-grabbing' : 'cursor-grab'}`}
