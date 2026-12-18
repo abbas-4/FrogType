@@ -194,6 +194,7 @@ export const docs: Doc[] = [
               'Three themes (Frog, Swamp and Lily), including a light theme',
               'Font family (monospace, sans-serif or serif) and font size',
               'Caret style: line, block, underline or off',
+              'Frog Cursor: the FrogType frog as the typing cursor (off unless you turn it on)',
               'Typing sound: off, click or soft',
               'Default test mode, duration and word count; punctuation, numbers, difficulty and language',
               'Live WPM display on or off',

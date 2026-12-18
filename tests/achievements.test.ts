@@ -133,6 +133,16 @@ const cases: Record<string, Case> = {
       P({ history: [T({ createdAt: day('01') }), T({ createdAt: day('16') }), T({ createdAt: day('31') })] }), // practice in between
     ],
   },
+  'secret-frog-cursor': {
+    hit: P({ history: [T(), T({ frogCursor: true })] }),
+    miss: [
+      P({ history: [T(), T()] }), // the regular cursor
+      P({ history: [T({ frogCursor: true, valid: false })] }), // a test that does not count
+      P({ history: [T({ frogCursor: true, durationMs: 9_999 })] }),
+      P({ history: [T({ frogCursor: true, chars: { correct: 49, incorrect: 0, extra: 0, missed: 0 } })] }),
+      P({ history: [T({ ...mash, frogCursor: true })] }),
+    ],
+  },
   'secret-untouchable': {
     hit: P({ history: [T(), ...many(5, perfect), T()] }),
     miss: [P({ history: [...many(4, perfect), T(), ...many(4, perfect)] }), P({ history: [...many(4, perfect), T({ accuracy: 99.5 })] })],
@@ -142,9 +152,9 @@ const cases: Record<string, Case> = {
 const ctx = (progress: Progress, longest = 0): AchievementContext => ({ progress, currentStreak: longest, longestStreak: longest });
 
 describe('achievement catalogue', () => {
-  it('has 25–35 achievements with unique ids, titles, icons and map labels, including secrets', () => {
+  it('has 25–36 achievements with unique ids, titles, icons and map labels, including secrets', () => {
     expect(achievements.length).toBeGreaterThanOrEqual(25);
-    expect(achievements.length).toBeLessThanOrEqual(35);
+    expect(achievements.length).toBeLessThanOrEqual(36);
     for (const k of ['id', 'title', 'icon', 'short'] as const) expect(new Set(achievements.map((a) => a[k])).size).toBe(achievements.length);
     expect(achievements.filter((a) => a.secret).length).toBeGreaterThanOrEqual(5);
     expect(achievements.filter((a) => a.secret).every((a) => a.branch === 'secret')).toBe(true);
@@ -261,8 +271,9 @@ describe('rewards', () => {
 });
 
 describe('server parity', () => {
-  const sql = readFileSync('supabase/migrations/20261215000000_achievement_map.sql', 'utf8');
-  const rules = readFileSync('supabase/migrations/20261216000000_achievement_rules.sql', 'utf8');
+  // the catalogue as the migrations build it, and the latest ft_award (20261218 adds Tongue Twister to both)
+  const sql = ['20261215000000_achievement_map.sql', '20261218000000_frog_cursor.sql'].map((f) => readFileSync(`supabase/migrations/${f}`, 'utf8')).join('\n');
+  const rules = readFileSync('supabase/migrations/20261218000000_frog_cursor.sql', 'utf8');
   const rows = [...sql.matchAll(/\('([a-z0-9-]+)', '([^']+)', '([a-z]+)', '([a-z]+)', (\d+), (true|false)\)/g)].map((m) => ({
     id: m[1],
     title: m[2],
@@ -277,7 +288,8 @@ describe('server parity', () => {
   });
 
   it('the server has a rule for every achievement', () => {
-    const award = rules.slice(rules.indexOf('create or replace function public.ft_award'), rules.indexOf('-- ================================================================ 2.'));
+    const start = rules.indexOf('create or replace function public.ft_award');
+    const award = rules.slice(start, rules.indexOf('end $$;', start));
     for (const a of achievements) expect(award, a.id).toContain(`'${a.id}'`);
   });
 });

@@ -1,0 +1,13 @@
+{
+  "name": "FrogType – Free Online Typing Test & Practice",
+  "short_name": "FrogType",
+  "start_url": "/",
+  "background_color": "#1e2329",
+  "theme_color": "#1e2329",
+  "icons": [
+    { "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml" },
+    { "src": "/apple-touch-icon.png", "sizes": "180x180", "type": "image/png" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/icon-maskable-1024.png", "sizes": "1024x1024", "type": "image/png", "purpose": "maskable" }
+  ]
+}

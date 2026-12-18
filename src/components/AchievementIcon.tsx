@@ -88,6 +88,15 @@ const icons: Partial<Record<AchievementIconKey, [ReactNode, ReactNode]>> = {
       <path d="M13.8 15.5 12.8 21l2.7-1.4 2.7 1.4-1-5.5" />
     </>,
   ],
+  // the brand frog: eyes on its head, tongue out like the caret
+  frog: [
+    <>
+      <path d="M5.24 9.61A3.2 3.2 0 1 1 11.04 9H12.96A3.2 3.2 0 1 1 18.76 9.61A4.5 4.5 0 0 1 16.5 18H7.5A4.5 4.5 0 0 1 5.24 9.61Z" />
+      <path d="M6.5 8.4a1.5 1.5 0 0 0 3 0zM14.5 8.4a1.5 1.5 0 0 0 3 0z" fill="currentColor" stroke="none" />
+      <path d="M9.5 13q2.5 1.6 5 0" />
+    </>,
+    <path d="M12 14v7.5" strokeWidth={2.5} />,
+  ],
 };
 
 /** Later achievements use stock icons in the same stroke weight. */

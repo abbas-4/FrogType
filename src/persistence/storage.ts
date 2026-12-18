@@ -18,6 +18,7 @@ export const defaultSettings: Settings = {
   fontFamily: 'mono',
   fontSize: 1.75,
   caretStyle: 'line',
+  frogCursor: false,
   sound: 'off',
   defaultMode: 'time',
   timeDuration: 30,
@@ -59,6 +60,7 @@ export function sanitizeSettings(raw: unknown): Settings {
     fontFamily: oneOf(r.fontFamily, ['mono', 'sans', 'serif'], d.fontFamily),
     fontSize: num(r.fontSize, 1, 3.5, d.fontSize),
     caretStyle: oneOf(r.caretStyle, ['line', 'block', 'underline', 'off'], d.caretStyle),
+    frogCursor: bool(r.frogCursor, d.frogCursor),
     sound: oneOf(r.sound, ['off', 'click', 'soft'], d.sound),
     defaultMode: oneOf(r.defaultMode, ['time', 'words'], d.defaultMode),
     timeDuration: num(r.timeDuration, 5, 600, d.timeDuration),
@@ -151,6 +153,7 @@ export function sanitizeTest(v: unknown): TestResult | null {
     out.keylog = { k: kl.k, t: kl.t as number[] };
   }
   if (typeof t.verified === 'boolean') out.verified = t.verified;
+  if (t.frogCursor === true) out.frogCursor = true;
   return out;
 }
 

@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from 'next';
 import Link from 'next/link';
+import { Logo } from '@/components/Logo';
 import { docs, navGroups } from '@/lib/content';
 import { PRODUCT_URL, REPO_URL, SITE_NAME, SITE_URL } from '@/lib/site';
 import './globals.css';
@@ -15,20 +16,6 @@ export const metadata: Metadata = {
 export const viewport: Viewport = { themeColor: '#16191d', colorScheme: 'dark' };
 
 const navLabel = (path: string) => docs.find((d) => d.path === path)!.nav;
-
-function Logo() {
-  return (
-    <svg viewBox="0 -6 64 64" aria-hidden="true" className="size-6">
-      <circle cx="17" cy="10" r="9.5" fill="#78FB4D" />
-      <circle cx="47" cy="10" r="9.5" fill="#78FB4D" />
-      <path d="M7 25C12 3 52 3 57 25Z" fill="#78FB4D" />
-      <path d="M10 19H54L62 44V50H2V44Z" fill="#78FB4D" stroke="#78FB4D" strokeWidth="4" strokeLinejoin="round" />
-      <path d="M12.5 22H51.5L58 41H6Z" fill="#05080D" stroke="#05080D" strokeWidth="4" strokeLinejoin="round" />
-      <circle cx="17.5" cy="10.5" r="7" fill="#05080D" />
-      <circle cx="46.5" cy="10.5" r="7" fill="#05080D" />
-    </svg>
-  );
-}
 
 function Sidebar() {
   return (
@@ -67,9 +54,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         </div>
         <header className="sticky top-0 z-40 border-b border-line bg-bg/90 backdrop-blur">
           <div className="mx-auto flex h-14 max-w-7xl items-center gap-4 px-4 sm:px-6">
-            <Link href="/" className="flex items-center gap-2 font-semibold">
-              <Logo />
-              <span>FrogType</span>
+            <Link href="/" aria-label="FrogType docs home" className="flex items-center gap-2 font-semibold">
+              <Logo className="h-7 w-auto" />
               <span className="rounded border border-line px-1.5 py-0.5 text-xs font-normal text-sub">Docs</span>
             </Link>
             <div className="ml-auto flex items-center gap-4 text-sm">
