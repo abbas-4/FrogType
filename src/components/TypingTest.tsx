@@ -58,6 +58,14 @@ export function TypingTest({ source, sourceKey, meta, onComplete, resultExtra, o
   useEffect(() => {
     settingsRef.current = settings;
   });
+  // Frog Cursor counts toward its secret only when it stays on from the first key to the last.
+  const frogAllTest = useRef(false);
+  useEffect(() => {
+    if (running) frogAllTest.current = settingsRef.current.frogCursor;
+  }, [running]);
+  useEffect(() => {
+    if (!settings.frogCursor) frogAllTest.current = false;
+  }, [settings.frogCursor]);
 
   const focus = useCallback(() => inputRef.current?.focus({ preventScroll: true }), []);
 
@@ -113,6 +121,7 @@ export function TypingTest({ source, sourceKey, meta, onComplete, resultExtra, o
       valid: f.valid,
       invalidReason: f.invalidReason,
       ...(challengeId && f.valid ? { challengeId, keylog: state.keylog } : {}),
+      ...(frogAllTest.current && s.frogCursor ? { frogCursor: true } : {}),
     };
     if (r.challengeId) consumeChallenge();
     setResult({ key: sourceKey, r, outcome: onComplete(r) });
@@ -221,9 +230,13 @@ export function TypingTest({ source, sourceKey, meta, onComplete, resultExtra, o
       left = last ? last.offsetLeft + last.offsetWidth : active.offsetLeft;
       width = last?.offsetWidth ?? 0;
     }
-    caret.style.transform = `translate(${left}px, ${active.offsetTop - shift}px)`;
+    const to = `translate(${left}px, ${active.offsetTop - shift}px)`;
+    // Frog Cursor: its tongue blinks like an editor caret, solid again on every move (this effect also runs on timer renders)
+    if (settings.frogCursor && caret.style.transform !== to) caret.getAnimations?.({ subtree: true }).forEach((a) => (a.currentTime = 0));
+    caret.style.transform = to;
     caret.style.height = `${lineH}px`;
-    caret.style.width = settings.caretStyle === 'block' || settings.caretStyle === 'underline' ? `${width || lineH * 0.5}px` : '2px';
+    // the frog is drawn around the insertion point (CSS), so its box has no width
+    caret.style.width = settings.frogCursor ? '0px' : settings.caretStyle === 'block' || settings.caretStyle === 'underline' ? `${width || lineH * 0.5}px` : '2px';
   });
 
   if (result) {
@@ -242,12 +255,14 @@ export function TypingTest({ source, sourceKey, meta, onComplete, resultExtra, o
         ? String(state.wordIndex)
         : `${Math.min(state.wordIndex, state.words.length)}/${state.words.length}`;
 
-  const caretClass = {
-    line: 'bg-brand',
-    block: 'bg-brand/30',
-    underline: 'border-b-2 border-brand',
-    off: 'hidden',
-  }[settings.caretStyle];
+  const caretClass = settings.frogCursor
+    ? 'caret-frog'
+    : {
+        line: 'rounded-sm bg-brand',
+        block: 'rounded-sm bg-brand/30',
+        underline: 'rounded-sm border-b-2 border-brand',
+        off: 'hidden',
+      }[settings.caretStyle];
 
   return (
     // Centred block with left-aligned text flow inside (Monkeytype-style), capped so lines stay readable on wide screens.
@@ -282,8 +297,18 @@ export function TypingTest({ source, sourceKey, meta, onComplete, resultExtra, o
           onFocus={() => setFocused(true)}
           onBlur={() => setFocused(false)}
         />
-        <div className="relative overflow-hidden" style={{ height: '4.8em' }}>
-          <div ref={caretRef} aria-hidden="true" className={`caret absolute top-0 left-0 rounded-sm ${caretClass} ${running ? '' : 'caret-idle'} ${focused ? '' : 'opacity-0'}`} />
+        {/* the frog's head is centred on the insertion point: let it overhang the sides at a line's first and last letter */}
+        <div className={`relative ${settings.frogCursor ? '[overflow-x:visible] [overflow-y:clip]' : 'overflow-hidden'}`} style={{ height: '4.8em' }}>
+          <div ref={caretRef} aria-hidden="true" className={`caret absolute top-0 left-0 ${caretClass} ${running ? '' : 'caret-idle'} ${focused ? '' : 'opacity-0'}`}>
+            {settings.frogCursor && (
+              <>
+                <span className="frog-head">
+                  <img src="/brand/frogtype-cursor.svg" alt="" />
+                </span>
+                <span className="frog-tongue bg-tongue" />
+              </>
+            )}
+          </div>
           <div ref={wordsRef} className="words flex flex-wrap select-none" data-testid="words">
             {state.words.map((w, i) => (
               <Word key={i} word={w} input={state.inputs[i] ?? ''} active={i === state.wordIndex} committed={i < state.wordIndex} />

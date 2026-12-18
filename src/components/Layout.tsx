@@ -256,7 +256,7 @@ export function Layout() {
             {DONATION_URL && (
               <li>
                 <a href={DONATION_URL} target="_blank" rel="noopener noreferrer" className={footerLink(false)}>
-                  <Heart size={12} aria-hidden="true" className="transition-colors group-hover:text-brand" />
+                  <Heart size={12} aria-hidden="true" className="transition-colors group-hover:text-tongue" />
                   Support <span className="sr-only">(opens in a new tab)</span>
                 </a>
               </li>

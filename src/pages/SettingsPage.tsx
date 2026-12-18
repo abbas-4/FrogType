@@ -87,6 +87,7 @@ export default function SettingsPage() {
           <Row title="Caret style">
             <Segmented label="Caret style" value={s.caretStyle} onChange={set('caretStyle')} options={[{ value: 'line', label: 'Line' }, { value: 'block', label: 'Block' }, { value: 'underline', label: 'Underline' }, { value: 'off', label: 'Off' }]} />
           </Row>
+          <Toggle label="Frog Cursor" description="Use the FrogType frog as your cursor during typing tests, in place of the caret style above." checked={s.frogCursor} onChange={set('frogCursor')} />
           <Row title="Reduced motion" description="System follows your OS setting.">
             <Segmented label="Reduced motion" value={s.reducedMotion} onChange={set('reducedMotion')} options={[{ value: 'system', label: 'System' }, { value: 'on', label: 'On' }, { value: 'off', label: 'Off' }]} />
           </Row>

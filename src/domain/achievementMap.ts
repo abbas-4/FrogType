@@ -25,6 +25,7 @@ const FLOATING: Record<string, [deg: number, r: number]> = {
   'secret-explorer': [112.5, 440],
   'secret-comeback': [157.5, 440],
   'secret-untouchable': [-157.5, 440],
+  'secret-frog-cursor': [-22.5, 440],
 };
 
 export interface Point {

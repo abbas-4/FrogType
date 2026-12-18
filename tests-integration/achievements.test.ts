@@ -47,6 +47,12 @@ const scenarios: Record<string, TestResult[]> = {
     ...Array.from({ length: 10 }, (_, i) => t(43, { wpm: 67 + i })), // ten more personal bests, past 75 WPM
   ],
   'volume, streaks and steady accuracy': Array.from({ length: 130 }, (_, i) => t(Math.floor(i / 20), { wpm: 40 + (i % 7), accuracy: 98 + (i % 3) * 0.5, durationMs: 30_000 })),
+  'Frog Cursor: only a real attempt typed with it on': [
+    t(0, { frogCursor: true, mode: 'words', mode2: 25, durationMs: 9_000 }), // under 10 seconds
+    t(0, { frogCursor: true, wpm: 1.2, accuracy: 3.1, chars: { correct: 2, incorrect: 60, extra: 0, missed: 0 } }), // mashing
+    t(0),
+    t(1, { frogCursor: true }),
+  ],
   'every mode and language': [
     ...(['time', 'words', 'custom', 'zen', 'lesson', 'daily'] as const).map((m) => mode(m, 0)),
     t(1, { language: 'spanish' }), t(1, { language: 'german' }),
@@ -62,12 +68,12 @@ function clientUnlocks(tests: TestResult[]) {
 const lit = (v: string | number | boolean) => (typeof v === 'string' ? `'${v.replace(/'/g, "''")}'` : String(v));
 function serverUnlocks(user: string, tests: TestResult[]) {
   const rows = tests.map((r) =>
-    `(${[r.id, user, r.createdAt, r.createdAt, r.mode, r.mode2, r.wpm, r.raw, r.accuracy, r.consistency, JSON.stringify(r.chars), r.durationMs, r.wordsTyped, r.language, r.punctuation, r.numbers, r.difficulty, true]
+    `(${[r.id, user, r.createdAt, r.createdAt, r.mode, r.mode2, r.wpm, r.raw, r.accuracy, r.consistency, JSON.stringify(r.chars), r.durationMs, r.wordsTyped, r.language, r.punctuation, r.numbers, r.difficulty, true, r.frogCursor === true]
       .map(lit).join(', ')})`,
   );
   // stored as the server stores replayed tests (verified; submitted when typed), then awarded
   psql(`insert into public.typing_tests (id, user_id, created_at, submitted_at, mode, mode2, wpm, raw, accuracy, consistency, chars, duration_ms,
-    words_typed, language, punctuation, numbers, difficulty, verified) values ${rows.join(', ')}; select public.ft_award('${user}');`);
+    words_typed, language, punctuation, numbers, difficulty, verified, frog_cursor) values ${rows.join(', ')}; select public.ft_award('${user}');`);
   return psql(`select achievement_id from public.user_achievements where user_id = '${user}' order by 1`).split('\n').filter((id) => TEST_RULES.includes(id)).sort();
 }
 

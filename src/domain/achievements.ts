@@ -29,7 +29,7 @@ export type AchievementIconKey =
   | 'doc-check' | 'docs-10' | 'trophy-100' | 'speed-30' | 'speed-50' | 'speed-75' | 'speed-100' | 'speed-125' | 'target-check'
   | 'flame-7' | 'calendar-30' | 'crown' | 'calendar-check' | 'book' | 'diploma'
   | 'activity' | 'crosshair' | 'mountain' | 'timer' | 'hourglass' | 'waves' | 'sprout' | 'sun' | 'trending-up' | 'award'
-  | 'trophy' | 'rocket' | 'zap' | 'palette' | 'equal' | 'languages' | 'compass' | 'door-open' | 'shield' | 'life-buoy';
+  | 'trophy' | 'rocket' | 'zap' | 'palette' | 'equal' | 'languages' | 'compass' | 'door-open' | 'shield' | 'life-buoy' | 'frog';
 
 export interface Measure {
   value: number;
@@ -65,6 +65,8 @@ export const isRealAttempt = (t: TestResult) => t.durationMs >= 10_000 && t.char
 export const isMirror = (t: TestResult) => isRealAttempt(t) && t.wpm >= 20 && Math.round(t.wpm) === Math.floor(t.accuracy);
 /** Barely Afloat: 50% is where a test stops earning XP for accuracy; this sits just above it. */
 export const isBarelyAfloat = (t: TestResult) => isRealAttempt(t) && t.accuracy >= 50 && t.accuracy < 51;
+/** Tongue Twister: a real attempt typed with Frog Cursor on from the first key to the last. */
+export const isFrogCursorRun = (t: TestResult) => t.frogCursor === true && isRealAttempt(t);
 export const POLYGLOT_LANGUAGES = 3;
 export const COMEBACK_DAYS = 30;
 
@@ -278,6 +280,11 @@ export const achievements: Achievement[] = [
     id: 'secret-untouchable', title: 'Untouchable', short: '5×100%', icon: 'shield', branch: 'secret', tier: 'legendary', secret: true,
     description: 'Finish five tests in a row with 100% accuracy (50+ correct characters each).',
     check: (c) => longestPerfectRun(c.progress) >= 5,
+  },
+  {
+    id: 'secret-frog-cursor', title: 'Tongue Twister', short: 'TONGUE', icon: 'frog', branch: 'secret', tier: 'common', secret: true,
+    description: 'Finish a test with Frog Cursor on from the first key to the last (10+ seconds, 50+ correct characters).',
+    check: (c) => valid(c.progress).some(isFrogCursorRun),
   },
 ];
 

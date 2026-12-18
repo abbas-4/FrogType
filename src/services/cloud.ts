@@ -26,12 +26,14 @@ export function toPayload(t: TestResult) {
     bigram_errors: t.bigramErrors,
     lesson_id: t.lessonId ?? null,
     daily_date: t.dailyDate ?? null,
+    // sent only when true: the server stores false by default (and ignores the key before migration 20261218000000)
+    ...(t.frogCursor ? { frog_cursor: true } : {}),
     // ranked attempts: the server replays this keylog against its own passage and recomputes every metric
     ...(t.challengeId && t.keylog ? { challenge_id: t.challengeId, keylog: t.keylog } : {}),
   };
 }
 
-type Row = Omit<ReturnType<typeof toPayload>, 'keylog' | 'challenge_id'> & { verified?: boolean };
+type Row = Omit<ReturnType<typeof toPayload>, 'keylog' | 'challenge_id' | 'frog_cursor'> & { verified?: boolean; frog_cursor?: boolean };
 
 export function fromRow(r: Row): TestResult | null {
   const t: TestResult = {
@@ -57,6 +59,7 @@ export function fromRow(r: Row): TestResult | null {
     lessonId: r.lesson_id ?? undefined,
     dailyDate: r.daily_date ?? undefined,
     verified: Boolean(r.verified),
+    frogCursor: r.frog_cursor === true,
   };
   return sanitizeTest(t);
 }

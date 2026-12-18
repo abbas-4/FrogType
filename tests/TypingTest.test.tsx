@@ -1,11 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { TypingTest } from '../src/components/TypingTest';
 import { saveResult } from '../src/services/results';
-import { loadProgress } from '../src/persistence/storage';
-import { progressStore } from '../src/state/store';
+import { defaultSettings, loadProgress } from '../src/persistence/storage';
+import { progressStore, settingsStore, updateSettings } from '../src/state/store';
+import type { TestResult } from '../src/types';
 
 function setup(words: string[]) {
   const user = userEvent.setup();
@@ -113,5 +114,70 @@ describe('<TypingTest> results screen', { timeout: 20_000 }, () => {
     expect(screen.queryByTestId('results')).toBeNull();
     expect(screen.getByTestId('progress')).toHaveTextContent('0/4');
     expect(progressStore.get().history).toHaveLength(1);
+  });
+});
+
+describe('<TypingTest> Frog Cursor', () => {
+  afterEach(() => settingsStore.set(defaultSettings));
+
+  function run() {
+    const done: TestResult[] = [];
+    const user = userEvent.setup();
+    render(
+      <MemoryRouter>
+        <TypingTest source={{ kind: 'fixed', words: ['ab', 'cd'] }} sourceKey="t" meta={{ mode: 'custom', mode2: 2 }} onComplete={(r) => (done.push(r), null)} />
+      </MemoryRouter>,
+    );
+    const caret = () => document.querySelector('.caret')!;
+    return { user, done, caret, input: screen.getByTestId('typing-input') };
+  }
+
+  it('is off by default: the regular caret, and results carry no frog flag', async () => {
+    expect(defaultSettings.frogCursor).toBe(false);
+    const { user, done, caret, input } = run();
+    expect(caret()).not.toHaveClass('caret-frog');
+    expect(caret().querySelector('img')).toBeNull();
+    await user.type(input, 'ab cd');
+    expect(done[0]!.frogCursor).toBeUndefined();
+  });
+
+  it('on: the frog (head above the line, tongue as the caret) replaces the caret and the result is flagged', async () => {
+    updateSettings({ frogCursor: true });
+    const { user, done, caret, input } = run();
+    expect(caret()).toHaveClass('caret-frog', 'caret-idle');
+    expect(caret().querySelector('.frog-head img')).toHaveAttribute('src', '/brand/frogtype-cursor.svg');
+    expect(caret().querySelector('.frog-tongue')).toHaveClass('bg-tongue');
+    expect((caret() as HTMLElement).style.width).toBe('0px');
+    await user.type(input, 'a');
+    expect(caret()).not.toHaveClass('caret-idle');
+    await user.type(input, 'b cd');
+    expect(done[0]!.frogCursor).toBe(true);
+  });
+
+  it('turning it off returns the regular caret', () => {
+    updateSettings({ frogCursor: true, caretStyle: 'block' });
+    const { caret } = run();
+    act(() => updateSettings({ frogCursor: false }));
+    expect(caret()).not.toHaveClass('caret-frog');
+    expect(caret()).toHaveClass('bg-brand/30');
+    expect(caret().querySelector('img')).toBeNull();
+  });
+
+  it('only counts when on from the first key to the last', async () => {
+    updateSettings({ frogCursor: true });
+    const { user, done, input } = run();
+    await user.type(input, 'a');
+    act(() => updateSettings({ frogCursor: false }));
+    act(() => updateSettings({ frogCursor: true }));
+    await user.type(input, 'b cd');
+    expect(done[0]!.frogCursor).toBeUndefined();
+  });
+
+  it('turned on mid-test does not count either', async () => {
+    const { user, done, input } = run();
+    await user.type(input, 'a');
+    act(() => updateSettings({ frogCursor: true }));
+    await user.type(input, 'b cd');
+    expect(done[0]!.frogCursor).toBeUndefined();
   });
 });

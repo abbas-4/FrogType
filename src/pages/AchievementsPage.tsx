@@ -468,7 +468,7 @@ function ProgressMap({ nodes, level, levelProgress, selected, onSelect }: { node
               {[150, 200, 250, 320, 20, 75].map((deg) => (
                 <line key={deg} x2={Math.cos((deg * Math.PI) / 180) * (CENTER_R - 6)} y2={Math.sin((deg * Math.PI) / 180) * (CENTER_R - 6)} stroke="var(--ft-brand)" strokeOpacity={0.18} strokeWidth={1} />
               ))}
-              <image href="/favicon.svg" x={-26} y={-26} width={52} height={46} />
+              <image href="/favicon.svg" x={-26} y={-28} width={52} height={52} />
               <rect x={-26} y={CENTER_R - 4} width={52} height={22} rx={11} fill="var(--ft-brand)" />
               <text y={CENTER_R + 11} textAnchor="middle" fontSize={12} fontWeight={700} fill="var(--ft-bg)">
                 LV {level}

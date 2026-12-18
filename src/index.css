@@ -12,6 +12,9 @@
   --color-gold: var(--ft-gold);
   --color-silver: var(--ft-silver);
   --color-bronze: var(--ft-bronze);
+  --color-wordmark: var(--ft-wordmark);
+  /* brand tongue pink: the logo's T and the frog caret; used sparingly */
+  --color-tongue: #ff4d8d;
   --animate-fade-in: fade-in 180ms ease-out;
   --animate-key-flash: key-flash 260ms ease-out forwards;
 }
@@ -32,8 +35,9 @@
   --ft-bg: #1e2329;
   --ft-surface: #252a30;
   --ft-surface-2: #323840;
-  --ft-brand: #50e050;
-  --ft-brand-hover: #3fc83f;
+  --ft-brand: #34d36b;
+  --ft-brand-hover: #1e9e4c;
+  --ft-wordmark: #34d36b;
   --ft-text: #eef0f0;
   --ft-sub: #858e93;
   --ft-error: #e5525e;
@@ -44,11 +48,12 @@
 }
 
 [data-theme="swamp"] {
-  --ft-bg: #0f1a14;
-  --ft-surface: #18271e;
-  --ft-surface-2: #24382b;
-  --ft-brand: #4ade80;
-  --ft-brand-hover: #22c55e;
+  --ft-bg: #0b1f14;
+  --ft-surface: #12291b;
+  --ft-surface-2: #163a24;
+  --ft-brand: #34d36b;
+  --ft-brand-hover: #1e9e4c;
+  --ft-wordmark: #34d36b;
   --ft-text: #ecfdf5;
   --ft-sub: #8fa89a;
   --ft-error: #f87171;
@@ -56,13 +61,14 @@
 }
 
 [data-theme="lily"] {
-  --ft-bg: #f7f7f5;
-  --ft-surface: #ebebe7;
-  --ft-surface-2: #d9d9d3;
+  --ft-bg: #f4f7f5;
+  --ft-surface: #e8eeea;
+  --ft-surface-2: #dde5df;
   --ft-brand: #15803d;
   --ft-brand-hover: #166534;
-  --ft-text: #18181b;
-  --ft-sub: #6b6b73;
+  --ft-wordmark: #23b85a;
+  --ft-text: #0b1f14;
+  --ft-sub: #56665b;
   --ft-error: #dc2626;
   --ft-gold: #a16207;
   --ft-silver: #5f6670;
@@ -96,8 +102,67 @@ body {
   50% { opacity: 0; }
 }
 
+/* Frog Cursor (opt-in setting): a one-letter-wide frog head in the gap above the line and its tongue as a thin caret,
+   so the letters stay visible. The caret box is zero-width at the insertion point; sizes are in em of the test text.
+   The tongue blinks like an editor caret (TypingTest restarts the blink on every move); the head holds still. */
+.caret-frog.caret-idle {
+  animation: none;
+}
+.caret-frog .frog-head {
+  position: absolute;
+  top: 0;
+  left: -0.3em;
+  width: 0.6em;
+  aspect-ratio: 200 / 108; /* the head of frogtype-cursor.svg (200 x 262), cropped below the mouth */
+  overflow: hidden;
+}
+.caret-frog .frog-head img {
+  display: block;
+  width: 100%;
+  max-width: none;
+}
+.caret-frog .frog-tongue {
+  position: absolute;
+  top: 0.28em;
+  bottom: 0.2em;
+  left: -0.05em;
+  width: 0.1em;
+  border-radius: 9999px;
+  animation: caret-blink 1s step-end infinite;
+}
+
 .words {
   transition: transform 150ms ease-out;
+}
+
+/* animated logo (frogtype-logo-animated.svg): the tongue blinks like a caret */
+.logo-animated .t-tongue {
+  transform-box: fill-box;
+  transform-origin: top center;
+  animation: logo-tongue 2.6s ease-in-out infinite;
+}
+.logo-animated .t-open {
+  animation: logo-open 2.6s steps(1) infinite;
+}
+.logo-animated .t-smile {
+  animation: logo-smile 2.6s steps(1) infinite;
+}
+@keyframes logo-tongue {
+  0%, 50% { transform: scaleY(1); opacity: 1; }
+  57% { transform: scaleY(0.06); opacity: 1; }
+  58%, 84% { transform: scaleY(0.06); opacity: 0; }
+  85% { transform: scaleY(0.06); opacity: 1; }
+  93%, 100% { transform: scaleY(1); opacity: 1; }
+}
+@keyframes logo-open {
+  0% { opacity: 1; }
+  58% { opacity: 0; }
+  84% { opacity: 1; }
+}
+@keyframes logo-smile {
+  0% { opacity: 0; }
+  58% { opacity: 1; }
+  84% { opacity: 0; }
 }
 
 /* focus mode: chrome fades out while a test is being typed; space is kept so nothing shifts */
@@ -173,4 +238,15 @@ html[data-motion="on"] *::before,
 html[data-motion="on"] *::after {
   animation-duration: 0.01ms !important;
   transition-duration: 0.01ms !important;
+}
+/* brand animations stop outright (a near-zero duration would flicker them); the frog's tongue stays solid */
+@media (prefers-reduced-motion: reduce) {
+  html:not([data-motion="off"]) .logo-animated *,
+  html:not([data-motion="off"]) .frog-tongue {
+    animation: none !important;
+  }
+}
+html[data-motion="on"] .logo-animated *,
+html[data-motion="on"] .frog-tongue {
+  animation: none !important;
 }

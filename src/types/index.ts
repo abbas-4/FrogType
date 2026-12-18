@@ -13,6 +13,8 @@ export interface Settings {
   fontFamily: FontFamily;
   fontSize: number; // rem
   caretStyle: CaretStyle;
+  /** Frog Cursor: the brand frog replaces the caret in typing tests. Off unless the user turns it on. */
+  frogCursor: boolean;
   sound: SoundMode;
   defaultMode: 'time' | 'words';
   timeDuration: number; // seconds
@@ -77,6 +79,8 @@ export interface TestResult {
   keylog?: { k: string; t: number[] };
   /** set after upload: true when the server replayed and verified the result */
   verified?: boolean;
+  /** typed with Frog Cursor on from the first key to the last (its secret achievement reads this) */
+  frogCursor?: boolean;
 }
 
 export interface XpTransaction {
