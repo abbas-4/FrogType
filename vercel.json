@@ -7,6 +7,12 @@
       "destination": "https://www.frogtype.me/:path*",
       "permanent": true
     },
+    {
+      "source": "/",
+      "has": [{ "type": "host", "value": "frogtype.vercel.app" }],
+      "destination": "https://www.frogtype.me/",
+      "permanent": true
+    },
     { "source": "/practice", "destination": "/", "permanent": true }
   ],
   "rewrites": [
