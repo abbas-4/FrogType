@@ -10,7 +10,7 @@ const entities = [
     '@id': IDS.organization,
     name: PRODUCT_NAME,
     url: PRODUCT_URL,
-    logo: 'https://www.frogtype.me/apple-touch-icon.png',
+    logo: 'https://www.frogtype.me/icon-512.png',
     sameAs: [REPO_URL, SITE_URL],
   },
   {

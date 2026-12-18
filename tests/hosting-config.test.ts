@@ -108,6 +108,28 @@ describe('SEO files', () => {
     expect(png.length).toBeLessThan(100_000);
   });
 
+  it('every icon the page, manifest and docs site name exists, is square and as big as declared; Google gets a raster one', () => {
+    // PNG: IHDR width/height at bytes 16 and 20. ICO: a 16-byte entry per image from byte 6, width/height bytes (0 = 256).
+    const dims = (file: string): [number, number][] => {
+      const b = readFileSync(resolve(__dirname, '..', file)); // throws if the file is missing
+      if (file.endsWith('.png')) return [[b.readUInt32BE(16), b.readUInt32BE(20)]];
+      if (file.endsWith('.ico')) return Array.from({ length: b.readUInt16LE(4) }, (_, i) => [b[6 + i * 16] || 256, b[7 + i * 16] || 256]);
+      return [];
+    };
+    const html = read('index.html');
+    const links = [...html.matchAll(/<link rel="(?:icon|apple-touch-icon)"([^>]*)>/g)].map((m) => ({ href: /href="([^"]+)"/.exec(m[1]!)![1]!, sizes: /sizes="([^"]+)"/.exec(m[1]!)?.[1] }));
+    const manifest = JSON.parse(read('public/site.webmanifest')) as { icons: { src: string; sizes: string }[] };
+    for (const { href, sizes } of [...links, ...manifest.icons.map((i) => ({ href: i.src, sizes: i.sizes }))]) {
+      const d = dims(`public${href}`);
+      for (const [w, h] of d) expect(w, href).toBe(h);
+      if (sizes && sizes !== 'any') expect(d.map(([w, h]) => `${w}x${h}`).sort(), href).toEqual(sizes.split(' ').sort());
+    }
+    for (const f of ['agents/app/favicon.ico', 'agents/app/apple-icon.png']) for (const [w, h] of dims(f)) expect(w, f).toBe(h);
+    // Google Search reads no SVG favicons: it needs a raster one (48px+ recommended); browsers ask for /favicon.ico anyway
+    expect(links[0]!.href).toBe('/favicon.ico');
+    expect(Math.max(...links.flatMap((l) => dims(`public${l.href}`).map(([w]) => w)))).toBeGreaterThanOrEqual(48);
+  });
+
   it('index.html structured data is valid JSON-LD describing the site, publisher and free web app', () => {
     const html = read('index.html');
     const blocks = [...html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)].map((m) => JSON.parse(m[1]!));
