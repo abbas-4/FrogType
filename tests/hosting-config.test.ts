@@ -54,6 +54,10 @@ describe('vercel.json', () => {
     expect(config.redirects).toContainEqual(
       expect.objectContaining({ has: [expect.objectContaining({ value: 'frogtype.vercel.app' })], destination: 'https://www.frogtype.me/:path*' }),
     );
+    // Vercel's "/:path*" does not match the bare homepage (it answered 200 live), so the root needs its own rule
+    expect(config.redirects).toContainEqual(
+      expect.objectContaining({ source: '/', has: [expect.objectContaining({ value: 'frogtype.vercel.app' })], destination: 'https://www.frogtype.me/' }),
+    );
   });
 
   it('sends the security headers from SECURITY-CHECKLIST.md § 2 on every path', () => {
@@ -97,13 +101,13 @@ describe('SEO files', () => {
 
   it('index.html has a 1200x630 social image and a large Twitter card', () => {
     const html = read('index.html');
-    expect(html).toContain('<meta property="og:image" content="https://www.frogtype.me/og.png" />');
+    expect(html).toContain('<meta property="og:image" content="https://www.frogtype.me/og-image.png" />');
     expect(html).toContain('<meta property="og:image:width" content="1200" />');
     expect(html).toContain('<meta property="og:image:height" content="630" />');
     expect(html).toContain('<meta name="twitter:card" content="summary_large_image" />');
-    expect(html).toContain('<meta name="twitter:image" content="https://www.frogtype.me/og.png" />');
+    expect(html).toContain('<meta name="twitter:image" content="https://www.frogtype.me/og-image.png" />');
     // PNG IHDR: width and height are big-endian uint32s at bytes 16 and 20
-    const png = readFileSync(resolve(__dirname, '../public/og.png'));
+    const png = readFileSync(resolve(__dirname, '../public/og-image.png'));
     expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([1200, 630]);
     expect(png.length).toBeLessThan(100_000);
   });

@@ -6,7 +6,7 @@ export const PRODUCT_NAME = 'FrogType';
 export const PRODUCT_URL = 'https://www.frogtype.me/';
 export const REPO_URL = 'https://github.com/abbas-4/FrogType';
 export const SUPPORT_URL = 'https://ko-fi.com/frogtype';
-export const OG_IMAGE = 'https://www.frogtype.me/og.png';
+export const OG_IMAGE = 'https://www.frogtype.me/og-image.png';
 export const TAGLINE = 'Type faster. Get better.';
 export const ONE_LINER =
   'FrogType is a free, browser-based typing practice website with typing tests, a structured lesson curriculum, a daily challenge, achievements, streaks and verified leaderboards.';
