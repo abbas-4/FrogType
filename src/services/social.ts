@@ -14,8 +14,11 @@ export interface LeaderboardRow {
   created_at: string;
 }
 
+/** Rows a board lists; a longer board is cut off here. */
+export const BOARD_SIZE = 50;
+
 export async function getLeaderboard(scope: 'global' | 'friends', mode: 'time' | 'words', mode2: number): Promise<LeaderboardRow[]> {
-  const { data, error } = await requireClient().rpc('get_leaderboard', { p_scope: scope, p_mode: mode, p_mode2: mode2, p_limit: 50 });
+  const { data, error } = await requireClient().rpc('get_leaderboard', { p_scope: scope, p_mode: mode, p_mode2: mode2, p_limit: BOARD_SIZE });
   if (error) throw error;
   const rows = (data ?? []) as LeaderboardRow[];
   return scope === 'global' ? mergeRows(rows, await fromPlayersApi<LeaderboardRow[]>(`mode=${mode}&mode2=${mode2}`, [])) : rows;
@@ -25,7 +28,7 @@ export async function getLeaderboard(scope: 'global' | 'friends', mode: 'time' |
  * Adds /api/players rows to the real ones in the server's order. The sort is stable and both lists arrive sorted by
  * wpm desc then oldest first, so real rows stay ahead on ties. A name a real row already uses is dropped.
  */
-export function mergeRows(real: LeaderboardRow[], extra: LeaderboardRow[], limit = 50): LeaderboardRow[] {
+export function mergeRows(real: LeaderboardRow[], extra: LeaderboardRow[], limit = BOARD_SIZE): LeaderboardRow[] {
   const taken = new Set(real.map((r) => r.username.toLowerCase()));
   return [...real, ...extra.filter((r) => !taken.has(r.username.toLowerCase()))]
     .sort((a, b) => Number(b.wpm) - Number(a.wpm))

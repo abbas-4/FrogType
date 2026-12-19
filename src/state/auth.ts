@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import type { User } from '@supabase/supabase-js';
 import { storedSessionUserId, supabase } from '../services/supabase';
+import { PROGRESS_KEY } from '../persistence/storage';
 import { activateProgressOwner } from './store';
 import { takeExpectedSignOut } from './signOutIntent';
 
@@ -67,11 +68,31 @@ export function dismissSessionEnded() {
   set({ sessionEnded: false });
 }
 
+// A bare flag (no account id): someone has been signed in on this browser, so it is not shown guest sign-up pitches.
+const ACCOUNT_HOLDER_KEY = 'frogtype:account-holder';
+
+export function hadAccountHere(): boolean {
+  try {
+    if (localStorage.getItem(ACCOUNT_HOLDER_KEY) === '1') return true;
+    // accounts used here before the flag existed left their own progress namespace behind
+    return Object.keys(localStorage).some((k) => k.startsWith(`${PROGRESS_KEY}:u:`));
+  } catch {
+    return false;
+  }
+}
+
 /** Applies a session identity change. Exported for tests; the Supabase listener below is the only production caller. */
 export function applyIdentity(user: User | null, event: string) {
   const changed = user?.id !== state.user?.id;
   const ended = !user && Boolean(state.user) && !takeExpectedSignOut();
   if (changed) activateProgressOwner(user?.id ?? null); // swap local data before anything renders with the new identity
+  if (changed && user) {
+    try {
+      localStorage.setItem(ACCOUNT_HOLDER_KEY, '1');
+    } catch {
+      /* storage blocked: the pitch may show again after sign-out */
+    }
+  }
   set({
     user,
     ready: true,
