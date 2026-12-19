@@ -224,6 +224,15 @@ html[data-typing] .focus-hide {
   50% { box-shadow: 0 0 22px -4px var(--glint); }
 }
 
+/* guest spotlight, night card: fireflies glow up and fade */
+.spot-firefly {
+  animation: spot-twinkle 4.2s ease-in-out infinite;
+}
+@keyframes spot-twinkle {
+  0%, 100% { opacity: 0.35; }
+  50% { opacity: 1; }
+}
+
 /* reduced motion: system preference or explicit setting */
 @media (prefers-reduced-motion: reduce) {
   html:not([data-motion="off"]) *,
@@ -242,11 +251,13 @@ html[data-motion="on"] *::after {
 /* brand animations stop outright (a near-zero duration would flicker them); the frog's tongue stays solid */
 @media (prefers-reduced-motion: reduce) {
   html:not([data-motion="off"]) .logo-animated *,
-  html:not([data-motion="off"]) .frog-tongue {
+  html:not([data-motion="off"]) .frog-tongue,
+  html:not([data-motion="off"]) .spot-firefly {
     animation: none !important;
   }
 }
 html[data-motion="on"] .logo-animated *,
-html[data-motion="on"] .frog-tongue {
+html[data-motion="on"] .frog-tongue,
+html[data-motion="on"] .spot-firefly {
   animation: none !important;
 }

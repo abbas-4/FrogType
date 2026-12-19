@@ -3,12 +3,16 @@ import { SignInForm, SignUpForm } from '../components/AuthForm';
 import { Card, Notice } from '../components/ui';
 import { useAuth } from '../state/auth';
 import { isSupabaseConfigured } from '../services/supabase';
+import { usernameProblem } from '../services/social';
 import { safeReturnPath } from '../domain/returnPath';
 
 export default function AuthPage({ mode }: { mode: 'signin' | 'signup' }) {
   const auth = useAuth();
   const location = useLocation();
-  const back = safeReturnPath((location.state as { from?: unknown } | null)?.from);
+  const state = location.state as { from?: unknown; username?: unknown } | null;
+  const back = safeReturnPath(state?.from);
+  // a name claimed in the after-test invitation, prefilled only if it is well-formed
+  const claimed = typeof state?.username === 'string' && !usernameProblem(state.username) ? state.username : '';
 
   if (auth.user) return <Navigate to={back} replace />;
 
@@ -43,7 +47,7 @@ export default function AuthPage({ mode }: { mode: 'signin' | 'signup' }) {
             {tab('/signin', 'Sign in', mode === 'signin')}
             {tab('/signup', 'Create account', mode === 'signup')}
           </nav>
-          {mode === 'signin' ? <SignInForm /> : <SignUpForm />}
+          {mode === 'signin' ? <SignInForm /> : <SignUpForm initialUsername={claimed} />}
         </Card>
       )}
       <p className="mt-4 text-center text-xs text-sub">

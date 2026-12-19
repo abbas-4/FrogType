@@ -27,6 +27,8 @@ interface Props {
   onComplete: (r: TestResult) => RecordOutcome | null;
   /** extra content on the results screen (lesson / daily verdicts) */
   resultExtra?: (r: TestResult) => ReactNode;
+  /** shown with the results screen and removed with it (restart, next test, new source) */
+  resultOverlay?: (r: TestResult) => ReactNode;
   /** results "Next" action; defaults to a fresh test from the same source */
   onNext?: () => void;
   autoFocus?: boolean;
@@ -42,7 +44,7 @@ const fontStacks = {
   serif: 'ui-serif, Georgia, Cambria, "Times New Roman", serif',
 };
 
-export function TypingTest({ source, sourceKey, meta, onComplete, resultExtra, onNext, autoFocus = true, toolbar, keyboard = false }: Props) {
+export function TypingTest({ source, sourceKey, meta, onComplete, resultExtra, resultOverlay, onNext, autoFocus = true, toolbar, keyboard = false }: Props) {
   const settings = useSettings();
   const t = useTypingTest(source, sourceKey);
   const { state, live, running, finished, challengeId, consumeChallenge } = t;
@@ -243,6 +245,7 @@ export function TypingTest({ source, sourceKey, meta, onComplete, resultExtra, o
     return (
       <Suspense fallback={<div className="h-96" />}>
         <ResultsView result={result.r} outcome={result.outcome} onRestart={() => restart(true)} onNext={onNext ?? (() => restart(false))} extra={resultExtra?.(result.r)} />
+        {resultOverlay?.(result.r)}
       </Suspense>
     );
   }

@@ -149,9 +149,10 @@ export function SignInForm() {
 
 type SignUpField = 'email' | 'username' | 'password' | 'confirm';
 
-export function SignUpForm() {
+/** initialUsername: a name already picked (the after-test invitation); it is checked like a typed one. */
+export function SignUpForm({ initialUsername = '' }: { initialUsername?: string }) {
   const [email, setEmail] = useState('');
-  const [username, setUsername] = useState('');
+  const [username, setUsername] = useState(initialUsername);
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
   const [touched, setTouched] = useState<Partial<Record<SignUpField, boolean>>>({});

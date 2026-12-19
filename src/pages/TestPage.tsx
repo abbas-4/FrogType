@@ -1,14 +1,16 @@
-import { useCallback, useMemo, useState } from 'react';
+import { lazy, Suspense, useCallback, useMemo, useState } from 'react';
 import { CustomText } from '../components/CustomText';
 import { LanguagePicker, ModeBar, type BarMode } from '../components/ModeBar';
 import { TypingTest } from '../components/TypingTest';
+import { onRankedBoard } from '../domain/leaderboard';
 import type { WordSource } from '../hooks/useTypingTest';
 import { saveResult } from '../services/results';
 import { issueChallenge } from '../services/cloud';
-import { useAuth } from '../state/auth';
+import { isSupabaseConfigured } from '../services/supabase';
+import { hadAccountHere, useAuth } from '../state/auth';
 import { useSettings } from '../state/store';
 
-const RANKED: Record<'time' | 'words', number[]> = { time: [15, 30, 60, 120], words: [10, 25, 50, 100] };
+const GuestSpotlight = lazy(() => import('../components/GuestSpotlight'));
 
 export function TestPage() {
   const settings = useSettings();
@@ -22,10 +24,12 @@ export function TestPage() {
     () => ({ language: settings.language, difficulty: settings.difficulty, punctuation: settings.punctuation, numbers: settings.numbers }),
     [settings.language, settings.difficulty, settings.punctuation, settings.numbers],
   );
-  const signedIn = useAuth().user !== null;
+  const auth = useAuth();
+  const signedIn = auth.user !== null;
   // FT-01: only the standard English board configuration can rank, and only with a server-issued passage
-  const ranked =
-    (mode === 'time' || mode === 'words') && signedIn && options.language === 'english' && options.difficulty === 'normal' && !options.punctuation && !options.numbers && RANKED[mode].includes(mode2);
+  const ranked = signedIn && onRankedBoard({ mode, mode2, ...options });
+  // Guests get an invitation to sign up after each valid test; anyone who has been signed in on this browser never does.
+  const invite = isSupabaseConfigured && auth.ready && !signedIn && !hadAccountHere();
   const source = useMemo<WordSource>(
     () =>
       mode === 'zen'
@@ -57,7 +61,23 @@ export function TestPage() {
           }}
         />
       ) : (
-        <TypingTest source={source} sourceKey={key} meta={meta} onComplete={onComplete} toolbar={<LanguagePicker language={settings.language} />} />
+        <TypingTest
+          source={source}
+          sourceKey={key}
+          meta={meta}
+          onComplete={onComplete}
+          toolbar={<LanguagePicker language={settings.language} />}
+          resultOverlay={
+            invite
+              ? (r) =>
+                  r.valid && (
+                    <Suspense fallback={null}>
+                      <GuestSpotlight key={r.id} result={r} />
+                    </Suspense>
+                  )
+              : undefined
+          }
+        />
       )}
     </div>
   );
