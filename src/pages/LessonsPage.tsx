@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { ArrowRight, Check } from 'lucide-react';
 import { analyze, type Analysis } from '../domain/analysis';
 import { dailyChallenge } from '../domain/daily';
@@ -137,7 +137,6 @@ function resetsIn(now: Date): string {
 }
 
 function DailyCard({ daily }: { daily: Progress['daily'] }) {
-  const navigate = useNavigate();
   const now = useNow();
   const today = utcDay(now);
   const challenge = useMemo(() => dailyChallenge(today), [today]);
@@ -169,14 +168,14 @@ function DailyCard({ daily }: { daily: Progress['daily'] }) {
           <span className="text-sm text-sub">
             Reward <strong className="font-semibold text-brand">+{XP.daily} XP</strong>
           </span>
-          <button
-            type="button"
-            onClick={() => navigate('/lessons/daily')}
+          {/* a real link, not a button: it is the rendered app's only link to the daily challenge, and crawlers follow links */}
+          <Link
+            to="/lessons/daily"
             aria-label={record ? 'Try again' : 'Start challenge'}
             className="inline-flex items-center gap-2 rounded-full bg-brand px-6 py-2.5 font-semibold text-bg transition-colors hover:bg-brand-hover"
           >
             {record ? 'Try again' : 'Start'} <ArrowRight size={16} aria-hidden />
-          </button>
+          </Link>
         </div>
       </div>
     </section>

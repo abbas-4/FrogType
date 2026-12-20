@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { MARKER, TEMPLATE } from '../api/leaderboards';
 import { lessons } from '../src/domain/lessons';
 import { lessonGuidance } from '../src/domain/lessonGuidance';
+import { dailyGuidance } from '../src/domain/daily';
 
 // vite.config.ts escapes body text the same way
 const esc = (s: string) => s.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;');
@@ -95,6 +96,9 @@ test('public pages carry readable content and links without JavaScript', async (
   const i = lessons.findIndex((l) => l.id === 'home-1');
   expect(lesson).toContain(`<a href="/lessons/${lessons[i - 1]!.id}">Previous lesson: ${lessons[i - 1]!.title}</a>`);
   expect(lesson).toContain(`<a href="/lessons/${lessons[i + 1]!.id}">Next lesson: ${lessons[i + 1]!.title}</a>`);
+
+  // the daily words change every day; this is the page's lasting text, the same the app shows under the test
+  expect(await raw('/lessons/daily/index.html')).toContain(`<h2>How the daily challenge works</h2>${dailyGuidance.map((t) => `<p>${esc(t)}</p>`).join('')}`);
 
   expect(await raw('/about/index.html')).toContain('FrogType is an independent project.');
   expect(await raw('/leaderboards')).toMatch(/<h1[^>]*>Typing leaderboards<\/h1>/);

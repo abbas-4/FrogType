@@ -7,6 +7,7 @@ import { dirname, join, resolve } from 'node:path';
 import { categories, keyFingers, lessons } from './src/domain/lessons.ts';
 import { aboutIntro, aboutSections } from './src/domain/about.ts';
 import { lessonGuidance } from './src/domain/lessonGuidance.ts';
+import { dailyGuidance } from './src/domain/daily.ts';
 import { MARKER as LEADERBOARD_MARKER, respond as leaderboardsResponse, templateFor } from './api/leaderboards.ts';
 import { respond as playersResponse } from './api/players.ts';
 
@@ -88,7 +89,10 @@ const SEO_PAGES = [
     description: 'A new typing challenge every day, the same for everyone. Take today’s free daily typing challenge on FrogType.',
     body: body(
       'Daily typing challenge',
-      p("A new typing challenge each day, the same for everyone. Reach the day's target speed and accuracy to complete it.") + `<p>${a('lessons', 'More typing lessons')}</p>`,
+      p("A new typing challenge each day, the same for everyone. Reach the day's target speed and accuracy to complete it.") +
+        // matches the section DailyChallengePage shows under the test
+        `<h2>How the daily challenge works</h2>${dailyGuidance.map(p).join('')}` +
+        `<p>${a('lessons', 'More typing lessons')}</p>`,
     ),
   },
   ...lessons.map((l, i) => {

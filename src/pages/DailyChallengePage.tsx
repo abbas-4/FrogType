@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { ArrowLeft } from 'lucide-react';
 import { TypingTest } from '../components/TypingTest';
 import { Notice, PlayerHeader } from '../components/ui';
-import { dailyChallenge, meetsTarget } from '../domain/daily';
+import { dailyChallenge, dailyGuidance, meetsTarget } from '../domain/daily';
 import { utcDay } from '../domain/dates';
 import { saveResult } from '../services/results';
 import { useProgress } from '../state/store';
@@ -41,6 +41,13 @@ export default function DailyChallengePage() {
           )
         }
       />
+      {/* vite.config.ts prerenders this section for crawlers; keep the two in step. */}
+      <section aria-labelledby="how-daily-works" className="focus-hide mx-auto mt-12 max-w-2xl space-y-2 text-sm leading-relaxed text-sub">
+        <h2 id="how-daily-works" className="font-semibold text-text">How the daily challenge works</h2>
+        {dailyGuidance.map((text) => (
+          <p key={text}>{text}</p>
+        ))}
+      </section>
     </div>
   );
 }
