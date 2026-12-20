@@ -215,8 +215,11 @@ describe('daily challenge', () => {
       </MemoryRouter>,
     );
     expect(screen.getByRole('heading', { name: 'Daily challenge' })).toBeInTheDocument();
-    await userEvent.setup().click(screen.getByRole('button', { name: /Start challenge|Try again/ }));
+    const start = screen.getByRole('link', { name: /Start challenge|Try again/ });
+    expect(start).toHaveAttribute('href', '/lessons/daily'); // a crawlable link, not a button
+    await userEvent.setup().click(start);
     expect(screen.getByRole('heading', { level: 1, name: 'Daily challenge' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: 'How the daily challenge works' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'All lessons' })).toHaveAttribute('href', '/lessons');
     expect(screen.getByTestId('typing-input')).toBeInTheDocument();
   });
