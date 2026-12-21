@@ -4,6 +4,7 @@ import { MARKER, TEMPLATE } from '../api/leaderboards';
 import { lessons } from '../src/domain/lessons';
 import { lessonGuidance } from '../src/domain/lessonGuidance';
 import { dailyGuidance } from '../src/domain/daily';
+import { aboutLogo, aboutShots } from '../src/domain/about';
 
 // vite.config.ts escapes body text the same way
 const esc = (s: string) => s.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;');
@@ -33,7 +34,9 @@ test('the build writes per-page heads, a full sitemap and a noindex 404 page', a
 
 test('the sitemap is well formed and every URL is a 200 page that is canonical to itself', async ({ request }) => {
   const sitemap = await (await request.get('/sitemap.xml')).text();
-  expect(sitemap).toMatch(/^<\?xml version="1\.0" encoding="UTF-8"\?>\n<urlset xmlns="http:\/\/www\.sitemaps\.org\/schemas\/sitemap\/0\.9">\n( {2}<url><loc>https:\/\/www\.frogtype\.me\/[a-z0-9/-]*<\/loc><\/url>\n)+<\/urlset>\n$/);
+  expect(sitemap).toMatch(
+    /^<\?xml version="1\.0" encoding="UTF-8"\?>\n<urlset xmlns="http:\/\/www\.sitemaps\.org\/schemas\/sitemap\/0\.9" xmlns:image="http:\/\/www\.google\.com\/schemas\/sitemap-image\/1\.1">\n( {2}<url><loc>https:\/\/www\.frogtype\.me\/[a-z0-9/-]*<\/loc>(<image:image><image:loc>https:\/\/www\.frogtype\.me\/images\/[a-z-]+\.png<\/image:loc><\/image:image>)*<\/url>\n)+<\/urlset>\n$/,
+  );
   const locs = [...sitemap.matchAll(/<loc>(.*?)<\/loc>/g)].map((m) => m[1]!);
   expect(new Set(locs).size).toBe(locs.length);
   expect(locs.length).toBe(5 + lessons.length); // home, lessons, leaderboards, about, daily and every lesson
@@ -129,6 +132,31 @@ test('the app replaces the prerendered content when it mounts', async ({ page })
   await page.goto('/about');
   await expect(page.getByRole('heading', { level: 1, name: 'About FrogType' })).toHaveCount(1);
   await expect(page.getByRole('navigation', { name: 'Site' })).toHaveCount(0);
+});
+
+// Google Images: the logo and screenshots must be in the sitemap, the raw HTML, the structured data and the rendered page.
+test('the brand images are crawlable from /about and load there', async ({ page, request }) => {
+  const images = [aboutLogo, ...aboutShots];
+  const sitemap = await (await request.get('/sitemap.xml')).text();
+  const html = await (await request.get('/about/index.html')).text();
+  const ld = [...html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)].map((m) => JSON.parse(m[1]!));
+  expect(ld.map((d) => d['@type'] ?? 'graph')).toEqual(['graph', 'AboutPage']);
+  expect([ld[1].primaryImageOfPage, ...ld[1].image].map((i) => i.contentUrl)).toEqual(images.map((i) => `https://www.frogtype.me${i.src}`));
+  for (const { src, alt } of images) {
+    expect(sitemap).toContain(`<image:loc>https://www.frogtype.me${src}</image:loc>`);
+    expect(html).toContain(`<img src="${src}" alt="${esc(alt)}"`);
+    const res = await request.get(src);
+    expect(res.status(), src).toBe(200);
+    expect(res.headers()['content-type'], src).toBe('image/png');
+  }
+
+  await page.goto('/about');
+  await expect(page.getByRole('navigation', { name: 'Site' })).toHaveCount(0); // the app has replaced the prerendered body
+  for (const { alt } of images) {
+    const image = page.getByRole('img', { name: alt });
+    await image.scrollIntoViewIfNeeded(); // the screenshots are lazy
+    await expect.poll(() => image.evaluate((el: HTMLImageElement) => el.naturalWidth), alt).toBe(1200);
+  }
 });
 
 // Google indexes the rendered page: it must keep the lesson facts the prerendered HTML carries (see vite.config.ts).
