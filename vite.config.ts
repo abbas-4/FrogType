@@ -5,7 +5,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 
 import { categories, keyFingers, lessons } from './src/domain/lessons.ts';
-import { aboutIntro, aboutSections } from './src/domain/about.ts';
+import { aboutIntro, aboutLogo, aboutSections, aboutShots } from './src/domain/about.ts';
 import { lessonGuidance } from './src/domain/lessonGuidance.ts';
 import { dailyGuidance } from './src/domain/daily.ts';
 import { MARKER as LEADERBOARD_MARKER, respond as leaderboardsResponse, templateFor } from './api/leaderboards.ts';
@@ -36,6 +36,36 @@ const aboutSectionHtml = ({ title, paragraphs = [], features = [] }: (typeof abo
   `<section><h2>${esc(title)}</h2>${paragraphs.map(p).join('')}${
     features.length ? `<dl>${features.map(([name, text]) => `<dt>${esc(name)}</dt><dd>${esc(text)}</dd>`).join('')}</dl>` : ''
   }</section>`;
+
+const ABOUT_TITLE = 'About FrogType – Free Minimalist Typing Test';
+const ABOUT_DESCRIPTION =
+  'FrogType is a free, minimalist typing test and trainer: timed and word tests, lessons, a daily challenge, statistics and leaderboards. No account needed to type.';
+const img = (src: string, alt: string, width: number, height: number) => `<img src="${src}" alt="${esc(alt)}" width="${width}" height="${height}" class="h-auto w-full" />`;
+// matches the logo and the "Inside FrogType" section AboutPage shows
+const ABOUT_BODY = body(
+  'About FrogType',
+  p('A free, minimalist typing test and practice site.') +
+    img(aboutLogo.src, aboutLogo.alt, aboutLogo.width, aboutLogo.height) +
+    p(aboutIntro) +
+    `<section><h2>Inside FrogType</h2>${aboutShots
+      .map((s) => `<figure>${img(s.src, s.alt, 1200, 630)}<figcaption>${a(s.path, s.name)}: ${esc(s.caption)}</figcaption></figure>`)
+      .join('')}</section>` +
+    aboutSections.map(aboutSectionHtml).join(''),
+);
+const imageUrl = (src: string) => SITE + src.slice(1);
+/** The rest of the graph (#website, #organization) is in index.html, which every page copies. */
+const ABOUT_JSON_LD = {
+  '@context': 'https://schema.org',
+  '@type': 'AboutPage',
+  '@id': `${SITE}about#page`,
+  url: `${SITE}about`,
+  name: ABOUT_TITLE,
+  description: ABOUT_DESCRIPTION,
+  isPartOf: { '@id': `${SITE}#website` },
+  mainEntity: { '@id': `${SITE}#organization` },
+  primaryImageOfPage: { '@type': 'ImageObject', contentUrl: imageUrl(aboutLogo.src), caption: aboutLogo.alt, width: aboutLogo.width, height: aboutLogo.height },
+  image: aboutShots.map((s) => ({ '@type': 'ImageObject', contentUrl: imageUrl(s.src), name: s.name, caption: s.alt, width: 1200, height: 630 })),
+};
 
 const HOME_BODY = body(
   'Free online typing test',
@@ -78,10 +108,9 @@ const SEO_PAGES = [
   },
   {
     path: 'about',
-    title: 'About FrogType – Free Minimalist Typing Test',
-    description:
-      'FrogType is a free, minimalist typing test and trainer: timed and word tests, lessons, a daily challenge, statistics and leaderboards. No account needed to type.',
-    body: body('About FrogType', p('A free, minimalist typing test and practice site.') + p(aboutIntro) + aboutSections.map(aboutSectionHtml).join('')),
+    title: ABOUT_TITLE,
+    description: ABOUT_DESCRIPTION,
+    body: ABOUT_BODY,
   },
   {
     path: 'lessons/daily',
@@ -174,16 +203,19 @@ function seoPages(): Plugin {
           if (!out.includes(from)) throw new Error(`frogtype-seo-pages: "${from}" not found in index.html`);
           out = out.replaceAll(from, to);
         }
+        if (page.path === 'about') out = out.replace('</head>', () => `  <script type="application/ld+json">${JSON.stringify(ABOUT_JSON_LD)}</script>\n  </head>`);
         // /leaderboards is served by api/leaderboards.ts, which reads its page from outside the output folder (see templateFor)
         const file = page.path === 'leaderboards' ? templateFor(dir) : join(dir, page.path, 'index.html');
         mkdirSync(dirname(file), { recursive: true });
         writeFileSync(file, withBody(out, page.body));
       }
 
-      const urls = ['', ...SEO_PAGES.map((p) => p.path)].map((p) => `  <url><loc>${SITE}${p}</loc></url>`);
+      // Google's image sitemap extension: /about is the page that shows the logo and screenshots
+      const images = [aboutLogo, ...aboutShots].map((i) => `<image:image><image:loc>${imageUrl(i.src)}</image:loc></image:image>`).join('');
+      const urls = ['', ...SEO_PAGES.map((p) => p.path)].map((p) => `  <url><loc>${SITE}${p}</loc>${p === 'about' ? images : ''}</url>`);
       writeFileSync(
         join(dir, 'sitemap.xml'),
-        `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.join('\n')}\n</urlset>\n`,
+        `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">\n${urls.join('\n')}\n</urlset>\n`,
       );
       writeFileSync(join(dir, 'llms.txt'), LLMS_TXT);
 
@@ -191,8 +223,9 @@ function seoPages(): Plugin {
       // vercel.json rewrites the private, per-visitor routes (/stats, /settings, /u/…) to app.html, so none of them claims
       // to be the homepage or shows its text.
       const canonical = `<link rel="canonical" href="${SITE}" />`;
-      if (!html.includes(canonical)) throw new Error(`frogtype-seo-pages: "${canonical}" not found in index.html`);
-      const shell = html.replace(canonical, '<meta name="robots" content="noindex" />');
+      const robots = '<meta name="robots" content="max-image-preview:large" />';
+      for (const tag of [canonical, robots]) if (!html.includes(tag)) throw new Error(`frogtype-seo-pages: "${tag}" not found in index.html`);
+      const shell = html.replace(canonical, '').replace(robots, '<meta name="robots" content="noindex" />');
       writeFileSync(join(dir, '404.html'), shell);
       writeFileSync(join(dir, 'app.html'), shell);
       // Last: everything above starts from the empty-root index.html.

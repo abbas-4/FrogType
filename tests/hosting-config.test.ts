@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { TEMPLATE } from '../api/leaderboards';
+import { aboutLogo, aboutShots } from '../src/domain/about';
 
 const config = JSON.parse(readFileSync(resolve(__dirname, '../vercel.json'), 'utf8')) as {
   redirects: { source: string; has?: { value: string }[]; destination: string; permanent?: boolean }[];
@@ -149,5 +150,19 @@ describe('SEO files', () => {
     }
     expect(graph[2]).toMatchObject({ applicationCategory: 'EducationalApplication', offers: { price: '0', priceCurrency: 'USD' }, isAccessibleForFree: true });
     expect(graph[2]).not.toHaveProperty('aggregateRating'); // no ratings exist; never invent them
+    // the same brand images /about shows
+    const site = 'https://www.frogtype.me';
+    expect(graph[1]!.image).toBe(site + aboutLogo.src);
+    expect(graph[2]!.screenshot).toEqual(aboutShots.map((s) => site + s.src));
+  });
+
+  it('brand images exist at their declared size, stay light and have their own alt text', () => {
+    const images = [aboutLogo, ...aboutShots.map((s) => ({ ...s, width: 1200, height: 630 }))];
+    for (const { src, width, height } of images) {
+      const png = readFileSync(resolve(__dirname, `../public${src}`));
+      expect([png.readUInt32BE(16), png.readUInt32BE(20)], src).toEqual([width, height]);
+      expect(png.length, src).toBeLessThan(100_000);
+    }
+    expect(new Set(images.map((i) => i.alt)).size).toBe(images.length);
   });
 });

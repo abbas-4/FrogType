@@ -2,6 +2,46 @@
 export const aboutIntro =
   'FrogType is an independent project. It started as the typing test I wanted to use myself: quick to open, quiet while you type, and honest about how you did.';
 
+/** Files in public/images. PNG with a solid background: Google Images does not index the inline SVG logo in the header. */
+export const aboutLogo = {
+  src: '/images/frogtype-logo.png',
+  alt: 'FrogType logo: the word FrogType, with a green frog as the T and its pink tongue as the stem',
+  width: 1200,
+  height: 428,
+};
+
+/** Screenshots of the real pages, 1200x630. Retake them when those pages change. The leaderboard one uses sample players so no real user is in it. */
+export const aboutShots: { path: string; name: string; src: string; alt: string; caption: string }[] = [
+  {
+    path: '',
+    name: 'Typing test',
+    src: '/images/frogtype-typing-test.png',
+    alt: 'FrogType typing test in progress, with the timer, live WPM and accuracy above the words',
+    caption: 'Only the words, the timer and your live speed stay in focus while you type.',
+  },
+  {
+    path: 'lessons',
+    name: 'Typing lessons',
+    src: '/images/frogtype-typing-lessons.png',
+    alt: 'FrogType typing lessons page, with beginner and home row lessons next to the daily challenge',
+    caption: 'Lessons are grouped by level, with the next one marked.',
+  },
+  {
+    path: 'lessons/daily',
+    name: 'Daily challenge',
+    src: '/images/frogtype-daily-typing-challenge.png',
+    alt: 'FrogType daily typing challenge, with the target speed and accuracy above the passage',
+    caption: 'One passage a day, with its own target speed and accuracy.',
+  },
+  {
+    path: 'leaderboards',
+    name: 'Leaderboards',
+    src: '/images/frogtype-typing-leaderboard.png',
+    alt: 'FrogType leaderboard for the 60-second typing test, listing sample players by WPM and accuracy',
+    caption: 'A board for each test mode, global or friends only. The players shown here are sample data.',
+  },
+];
+
 export const aboutSections: { title: string; paragraphs?: string[]; features?: [string, string][] }[] = [
   {
     title: "What it's for",

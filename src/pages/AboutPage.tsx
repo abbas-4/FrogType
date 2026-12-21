@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { PageTitle } from '../components/ui';
-import { aboutIntro, aboutSections } from '../domain/about';
+import { aboutIntro, aboutLogo, aboutSections, aboutShots } from '../domain/about';
 import { DONATION_URL } from '../domain/donation';
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
@@ -18,7 +18,27 @@ export default function AboutPage() {
     <article className="mx-auto max-w-2xl py-6">
       <PageTitle sub="A free, minimalist typing test and practice site.">About FrogType</PageTitle>
 
+      <img {...aboutLogo} className="mb-8 h-auto w-full rounded-xl" />
+
       <p className="leading-relaxed text-text">{aboutIntro}</p>
+
+      <Section title="Inside FrogType">
+        <ul className="grid gap-x-8 gap-y-6 sm:grid-cols-2">
+          {aboutShots.map(({ path, name, src, alt, caption }) => (
+            <li key={src}>
+              <figure>
+                <img src={src} alt={alt} width={1200} height={630} loading="lazy" className="h-auto w-full rounded-lg border border-surface-2" />
+                <figcaption className="mt-2 text-sm">
+                  <Link to={`/${path}`} className="text-text underline-offset-4 hover:text-brand hover:underline">
+                    {name}
+                  </Link>
+                  <span className="mt-1 block">{caption}</span>
+                </figcaption>
+              </figure>
+            </li>
+          ))}
+        </ul>
+      </Section>
 
       {aboutSections.map(({ title, paragraphs, features }) => (
         <Section key={title} title={title}>

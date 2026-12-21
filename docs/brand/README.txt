@@ -16,6 +16,11 @@ CURSOR (for the typing test)
   frogtype-cursor-animated.svg        Caret that blinks by pulling its tongue in
   frogtype-cursor-in-typing-test(-dark).png     How it looks in the test
 
+PUBLIC SITE IMAGES (in public/, the ones search engines index)
+  og-image.png                        Social card on every page. New art needs a new file name: Google keeps the old picture for a URL
+  images/frogtype-logo.png            Dark logo on a solid background, on /about and in the structured data
+  images/frogtype-*.png               Screenshots on /about (list and alt text in src/domain/about.ts)
+
 COLOURS
   Frog green   #34D36B    Dark green (keys, edges)  #1E9E4C
   Ink          #0B1F14    Tongue pink               #FF4D8D
