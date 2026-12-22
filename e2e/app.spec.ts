@@ -207,3 +207,19 @@ test('keyboard users can reach every page', async ({ page }) => {
     await expect(page.getByRole('heading', { level: 1, name: heading })).toBeVisible();
   }
 });
+
+test('the header loads its own Roboto Mono, and nothing outside the header uses it', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.getByTestId('words')).toBeVisible();
+  const fonts = await page.evaluate(async () => {
+    await document.fonts.ready;
+    const uses = (el: Element) => getComputedStyle(el).fontFamily.includes('FrogType Header');
+    const header = document.querySelector('header')!;
+    return {
+      loaded: [...document.fonts].some((f) => f.family.includes('FrogType Header') && f.status === 'loaded'),
+      header: [...header.querySelectorAll('a, button')].every(uses),
+      outside: [...document.body.querySelectorAll('*')].filter((el) => !header.contains(el) && uses(el)).length,
+    };
+  });
+  expect(fonts).toEqual({ loaded: true, header: true, outside: 0 });
+});

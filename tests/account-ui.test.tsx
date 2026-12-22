@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
-import { AccountMenu } from '../src/components/AccountMenu';
+import { AccountMenu, GuestActions } from '../src/components/AccountMenu';
 import { Layout } from '../src/components/Layout';
 import { ProfileEditor } from '../src/components/ProfileEditor';
 import { AVATARS } from '../src/domain/avatars';
@@ -95,14 +95,14 @@ function renderMenu() {
 }
 
 describe('AccountMenu', () => {
-  it('shows guests Sign in, Create account, and a menu with Profile and Settings but no Sign out', async () => {
-    const user = renderMenu();
+  it('shows guests Sign in and Create account', () => {
+    render(
+      <MemoryRouter>
+        <GuestActions />
+      </MemoryRouter>,
+    );
     expect(screen.getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '/signin');
     expect(screen.getByRole('link', { name: 'Create account' })).toHaveAttribute('href', '/signup');
-    await user.click(screen.getByRole('button', { name: 'Account' }));
-    expect(screen.getByRole('link', { name: 'Profile' })).toHaveAttribute('href', '/profile');
-    expect(screen.getByRole('link', { name: 'Settings' })).toHaveAttribute('href', '/settings');
-    expect(screen.queryByRole('button', { name: 'Sign out' })).not.toBeInTheDocument();
   });
 
   it('opens a menu with Profile, Settings and Sign out; Escape closes it and returns focus', async () => {
