@@ -40,7 +40,7 @@ describe('footer', () => {
     donation.url = '';
     const footer = renderAt('/');
     expect(footer.queryByRole('link', { name: /support/i })).toBeNull();
-    expect(footer.getAllByRole('link')).toHaveLength(1);
+    expect(footer.getAllByRole('link').map((l) => l.getAttribute('href'))).toEqual(['/about', '/profile', '/settings']); // guests have no account dropdown
   });
 
   it('puts Support before About and opens the donation page in a new tab', () => {

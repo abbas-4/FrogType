@@ -1,11 +1,21 @@
 @import "tailwindcss";
 
+/* Header only. Not named "Roboto Mono": body asks for that name first, so it would restyle the whole site. */
+@font-face {
+  font-family: "FrogType Header";
+  src: url("./assets/fonts/roboto-mono-latin.woff2") format("woff2");
+  font-weight: 100 700;
+  font-display: swap;
+}
+
 @theme inline {
+  --font-header: "FrogType Header", "Roboto Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   --color-bg: var(--ft-bg);
   --color-surface: var(--ft-surface);
   --color-surface-2: var(--ft-surface-2);
   --color-brand: var(--ft-brand);
   --color-brand-hover: var(--ft-brand-hover);
+  --color-nav-active: var(--ft-nav-active);
   --color-text: var(--ft-text);
   --color-sub: var(--ft-sub);
   --color-error: var(--ft-error);
@@ -37,6 +47,7 @@
   --ft-surface-2: #323840;
   --ft-brand: #34d36b;
   --ft-brand-hover: #1e9e4c;
+  --ft-nav-active: #1f442f;
   --ft-wordmark: #34d36b;
   --ft-text: #eef0f0;
   --ft-sub: #858e93;
@@ -53,6 +64,7 @@
   --ft-surface-2: #163a24;
   --ft-brand: #34d36b;
   --ft-brand-hover: #1e9e4c;
+  --ft-nav-active: #1a4a2c;
   --ft-wordmark: #34d36b;
   --ft-text: #ecfdf5;
   --ft-sub: #8fa89a;
@@ -66,6 +78,7 @@
   --ft-surface-2: #dde5df;
   --ft-brand: #15803d;
   --ft-brand-hover: #166534;
+  --ft-nav-active: #f7fcf9;
   --ft-wordmark: #23b85a;
   --ft-text: #0b1f14;
   --ft-sub: #56665b;

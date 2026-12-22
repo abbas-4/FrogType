@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
-import { BookOpen, Heart, Info, Keyboard, LogOut, Medal, Menu, Settings as SettingsIcon, User, X } from 'lucide-react';
-import { Logo } from './Logo';
+import { Heart, Info, LogOut, Menu, Settings as SettingsIcon, User, X } from 'lucide-react';
+import { FrogIcon, Logo } from './Logo';
+import { BarsIcon, StairsIcon } from './navIcons';
 import { Avatar } from './Avatar';
-import { AccountMenu } from './AccountMenu';
+import { AccountMenu, GuestActions } from './AccountMenu';
 import { useProgress, useSettings } from '../state/store';
 import { useToasts } from '../state/toasts';
 import { dismissSessionEnded, useAuth } from '../state/auth';
@@ -18,11 +19,11 @@ import { PadBadge } from './LilyPad';
 import { BRANCH_COLOR } from './achievementStyle';
 
 const nav = [
-  { to: '/', label: 'Test', icon: Keyboard, end: true },
-  { to: '/lessons', label: 'Lessons', icon: BookOpen },
-  { to: '/leaderboards', label: 'Leaderboards', icon: Medal },
+  { to: '/', label: 'Test', icon: FrogIcon, end: true },
+  { to: '/lessons', label: 'Lessons', icon: StairsIcon },
+  { to: '/leaderboards', label: 'Leaderboards', icon: BarsIcon },
 ];
-// Desktop reaches these from the account dropdown; mobile has no dropdown, so its menu keeps them.
+// Desktop reaches these from the account dropdown (guests: the footer); mobile has no dropdown, so its menu keeps them.
 const mobileNav = [...nav, { to: '/profile', label: 'Profile', icon: User, end: false }, { to: '/settings', label: 'Settings', icon: SettingsIcon, end: false }];
 
 export function Layout() {
@@ -35,8 +36,9 @@ export function Layout() {
   const level = levelFromXp(totalXp(progress.xp));
   const levelLabel = `Level ${level.level}, ${level.into} of ${level.needed} XP to next level`;
   const [migrating, setMigrating] = useState(false);
-  const [tipsHidden, setTipsHidden] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const authReady = auth.ready || !isSupabaseConfigured;
+  const guest = isSupabaseConfigured && auth.ready && !auth.user;
   const menuButton = useRef<HTMLButtonElement>(null);
   const menuPanel = useRef<HTMLDivElement>(null);
 
@@ -77,59 +79,54 @@ export function Layout() {
       <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:rounded focus:bg-brand focus:px-3 focus:py-1 focus:text-bg">
         Skip to content
       </a>
-      {/* Desktop: equal side columns keep the nav at the true center whatever the logo and account widths. */}
-      <header className="relative flex items-center justify-between gap-4 py-6 md:grid md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
+      {/* Equal side columns keep the nav at the true center; on a narrow tablet they give way before anything overlaps. */}
+      <header className="relative flex items-center justify-between gap-2 py-4 md:grid md:grid-cols-[1fr_auto_1fr] lg:gap-4 lg:px-2 font-header">
         <NavLink to="/" aria-label="FrogType home" className="shrink-0 justify-self-start rounded-lg">
-          <Logo />
+          <Logo className="h-6 min-[360px]:h-7 lg:h-9" />
         </NavLink>
-        <nav aria-label="Main" className="focus-hide hidden md:block" onKeyDown={(e) => e.key === 'Escape' && setTipsHidden(true)} onFocus={() => setTipsHidden(false)}>
+        <nav aria-label="Main" className="focus-hide hidden rounded-full bg-surface p-1 md:block">
           <ul className="flex items-center gap-1">
             {nav.map(({ to, label, icon: Icon, end }) => (
-              <li key={to} onMouseEnter={() => setTipsHidden(false)}>
+              <li key={to}>
                 <NavLink
                   to={to}
                   end={end}
-                  aria-label={label}
                   className={({ isActive }) =>
-                    `group relative flex h-10 w-10 items-center justify-center rounded-lg transition-colors ${isActive ? 'text-brand' : 'text-sub hover:text-text'}`
+                    `flex h-10 items-center gap-1.5 rounded-full px-2.5 text-xs font-medium transition-colors lg:gap-3 lg:px-4 lg:text-sm xl:px-7 ${isActive ? 'bg-nav-active text-brand' : 'text-text/65 hover:text-text'}`
                   }
                 >
-                  {({ isActive }) => (
-                    <>
-                      <Icon size={20} aria-hidden="true" />
-                      {isActive && <span className="absolute bottom-0.5 h-0.5 w-4 rounded-full bg-brand" aria-hidden="true" />}
-                      {/* Visual tooltip only; the link's accessible name is aria-label. Escape hides it (WCAG 1.4.13). */}
-                      <span
-                        aria-hidden="true"
-                        className={`pointer-events-none absolute top-full left-1/2 z-50 mt-2 -translate-x-1/2 rounded-md bg-surface px-2 py-1 text-xs whitespace-nowrap text-text opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-hover:delay-200 group-focus-visible:opacity-100 ${tipsHidden ? 'hidden' : ''}`}
-                      >
-                        {label}
-                      </span>
-                    </>
-                  )}
+                  <Icon size={20} />
+                  {label}
                 </NavLink>
               </li>
             ))}
           </ul>
         </nav>
-        <div className="hidden shrink-0 items-center gap-3 justify-self-end md:flex">
-          <NavLink to="/achievements" className="flex items-center rounded-lg text-sm text-sub hover:text-text" aria-label={levelLabel}>
-            <LevelMeter level={level.level} progress={level.progress} />
-          </NavLink>
-          <AccountMenu />
+        <div className="flex shrink-0 items-center gap-1 justify-self-end">
+          {guest ? (
+            <GuestActions />
+          ) : (
+            authReady && (
+              <div className="hidden items-center gap-1 rounded-full bg-surface p-1 md:flex">
+                <NavLink to="/achievements" className="flex h-10 items-center rounded-full px-3 text-sm text-sub transition-colors hover:text-text" aria-label={levelLabel}>
+                  <LevelMeter level={level.level} progress={level.progress} />
+                </NavLink>
+                <AccountMenu />
+              </div>
+            )
+          )}
+          <button
+            ref={menuButton}
+            type="button"
+            aria-label="Menu"
+            aria-expanded={menuOpen}
+            aria-controls="mobile-menu"
+            onClick={() => setMenuOpen((o) => !o)}
+            className="focus-hide flex h-10 w-10 items-center justify-center rounded-lg text-sub hover:bg-brand/5 hover:text-brand md:hidden"
+          >
+            {menuOpen ? <X size={22} aria-hidden="true" /> : <Menu size={22} aria-hidden="true" />}
+          </button>
         </div>
-
-        <button
-          ref={menuButton}
-          type="button"
-          aria-label="Menu"
-          aria-expanded={menuOpen}
-          aria-controls="mobile-menu"
-          onClick={() => setMenuOpen((o) => !o)}
-          className="focus-hide flex h-10 w-10 items-center justify-center rounded-lg text-sub hover:bg-brand/5 hover:text-brand md:hidden"
-        >
-          {menuOpen ? <X size={22} aria-hidden="true" /> : <Menu size={22} aria-hidden="true" />}
-        </button>
         <div
           ref={menuPanel}
           id="mobile-menu"
@@ -144,16 +141,10 @@ export function Layout() {
               </span>
             </NavLink>
           ) : (
-            isSupabaseConfigured &&
-            auth.ready && (
-              <div className="flex gap-2 p-1">
-                <NavLink to="/signin" state={{ from: location.pathname }} onClick={() => setMenuOpen(false)} className="flex-1 rounded-lg bg-surface-2 px-3 py-2 text-center text-sm text-text">
-                  Sign in
-                </NavLink>
-                <NavLink to="/signup" onClick={() => setMenuOpen(false)} className="flex-1 rounded-lg bg-brand px-3 py-2 text-center text-sm font-medium text-bg">
-                  Create account
-                </NavLink>
-              </div>
+            guest && (
+              <NavLink to="/signin" state={{ from: location.pathname }} onClick={() => setMenuOpen(false)} className="m-1 block rounded-full bg-surface-2 px-3 py-2 text-center text-sm text-text sm:hidden">
+                Sign in
+              </NavLink>
             )
           )}
           <NavLink to="/achievements" onClick={() => setMenuOpen(false)} className="flex items-center justify-between gap-3 rounded-lg px-3 py-2.5 text-sm text-sub hover:bg-brand/5" aria-label={levelLabel}>
@@ -171,7 +162,9 @@ export function Layout() {
                       `flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm transition-colors ${isActive ? 'bg-brand/10 text-brand' : 'text-text hover:bg-brand/5 hover:text-brand'}`
                     }
                   >
-                    <Icon size={20} aria-hidden="true" />
+                    <span className="flex w-6 justify-center">
+                      <Icon size={20} />
+                    </span>
                     {label}
                   </NavLink>
                 </li>
@@ -187,7 +180,10 @@ export function Layout() {
               }}
               className="mt-1 flex w-full items-center gap-3 rounded-lg border-t border-surface-2 px-3 py-2.5 text-sm text-text hover:bg-brand/5 hover:text-brand"
             >
-              <LogOut size={20} aria-hidden="true" /> Sign out
+              <span className="flex w-6 justify-center">
+                <LogOut size={20} aria-hidden="true" />
+              </span>
+              Sign out
             </button>
           )}
         </div>
@@ -267,6 +263,19 @@ export function Layout() {
                 About
               </NavLink>
             </li>
+            {/* the header has no account dropdown for guests */}
+            <li>
+              <NavLink to="/profile" className={({ isActive }) => footerLink(isActive)}>
+                <User size={12} aria-hidden="true" className="transition-colors group-hover:text-brand" />
+                Profile
+              </NavLink>
+            </li>
+            <li>
+              <NavLink to="/settings" className={({ isActive }) => footerLink(isActive)}>
+                <SettingsIcon size={12} aria-hidden="true" className="transition-colors group-hover:text-brand" />
+                Settings
+              </NavLink>
+            </li>
           </ul>
         </nav>
         <div className="flex flex-wrap gap-x-4 gap-y-1">
@@ -318,7 +327,7 @@ const footerLink = (active: boolean) => `group flex items-center gap-1.5 rounded
 function LevelMeter({ level, progress }: { level: number; progress: number }) {
   return (
     <span className="flex items-center gap-2" aria-hidden="true">
-      <span className="tabular-nums">lv {level}</span>
+      <span className="whitespace-nowrap tabular-nums">lv {level}</span>
       <span className="h-1.5 w-16 overflow-hidden rounded-full bg-surface-2">
         <span className="block h-full bg-brand" style={{ width: `${Math.round(progress * 100)}%` }} />
       </span>
