@@ -168,7 +168,7 @@ export const docs: Doc[] = [
         blocks: [
           {
             dl: [
-              ['[Typing test](/features/typing-test)', 'Timed, word-count, zen and custom-text tests with live WPM, accuracy, detailed results and statistics.'],
+              ['[Typing test](/features/typing-test)', 'Timed, word-count, zen and custom-text tests with WPM, accuracy, detailed results and statistics.'],
               ['[Lessons](/features/lessons)', `${counts.lessons} lessons with an on-screen keyboard and finger guide, plus a weak-key drill and personal recommendations.`],
               ['[Daily challenge](/features/daily-challenges)', 'One passage per UTC day, the same for everyone, with a speed and accuracy target.'],
               ['[Leaderboards](/features/leaderboard)', `Global and friends rankings for ${counts.boards} standard test modes, built only from server-verified results.`],
@@ -197,7 +197,7 @@ export const docs: Doc[] = [
               'Frog Cursor: the FrogType frog as the typing cursor (off unless you turn it on)',
               'Typing sound: off, click or soft',
               'Default test mode, duration and word count; punctuation, numbers, difficulty and language',
-              'Live WPM display on or off',
+              'Live WPM display in lessons, drills and the daily challenge: on or off',
               'On-screen lesson keyboard: full, compact or off, with an optional finger guide',
               'Reduced motion: follow the system, always on, or off',
             ],
@@ -268,7 +268,7 @@ export const docs: Doc[] = [
           {
             list: [
               'The timer starts on the first keystroke and uses `performance.now()`. Time mode ends exactly at its limit even if the browser throttles timers.',
-              'Live WPM and accuracy (live WPM can be hidden), a smooth caret and three-line scrolling.',
+              'Only the timer shows during a test; WPM and accuracy appear in the results. Lessons, drills and the daily challenge can show them live. A smooth caret and three-line scrolling.',
               '`Tab` restarts the test. `Ctrl+Backspace` or `Alt+Backspace` deletes a whole word.',
               'Menus fade out while typing.',
               'Hiding the browser tab mid-test resets the test instead of recording a misleading result.',

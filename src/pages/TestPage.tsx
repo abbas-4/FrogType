@@ -50,7 +50,9 @@ export function TestPage() {
   const onComplete = useCallback((r: Parameters<typeof saveResult>[0]) => saveResult(r), []);
 
   return (
-    <div className="flex min-h-[60vh] flex-col justify-center">
+    // While a test is shown (not results or the custom-text picker) the page fills down to the footer.
+    // This padding plus TypingTest's top margin is 45vh - 277px (all that is above the words' middle line), so typing happens at 45% of the window height.
+    <div data-fill className="flex min-h-[60vh] flex-col justify-center md:has-[>[data-wide]]:flex-1 md:has-[>[data-wide]]:pt-[max(0px,27vh-166px)]">
       <h1 className="sr-only">Typing test</h1>
       <ModeBar settings={settings} mode={mode} setMode={setMode} onEditCustom={customWords ? () => setCustomWords(null) : undefined} />
       {mode === 'custom' && !customWords ? (
@@ -66,6 +68,7 @@ export function TestPage() {
           sourceKey={key}
           meta={meta}
           onComplete={onComplete}
+          wide
           toolbar={<LanguagePicker language={settings.language} />}
           resultOverlay={
             invite

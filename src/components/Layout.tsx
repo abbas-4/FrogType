@@ -33,6 +33,7 @@ export function Layout() {
   const auth = useAuth();
   const sync = useSync();
   const location = useLocation();
+  const onTest = location.pathname === '/'; // the test page has smaller tabs, a borderless footer, and hides both while typing
   const level = levelFromXp(totalXp(progress.xp));
   const levelLabel = `Level ${level.level}, ${level.into} of ${level.needed} XP to next level`;
   const [migrating, setMigrating] = useState(false);
@@ -80,7 +81,7 @@ export function Layout() {
         Skip to content
       </a>
       {/* Equal side columns keep the nav at the true center; on a narrow tablet they give way before anything overlaps. */}
-      <header className="relative flex items-center justify-between gap-2 py-4 md:grid md:grid-cols-[1fr_auto_1fr] lg:gap-4 lg:px-2 font-header">
+      <header className={`relative flex items-center justify-between gap-2 py-4 md:grid md:grid-cols-[1fr_auto_1fr] lg:gap-4 lg:px-2 font-header ${onTest ? 'focus-hide' : ''}`}>
         <NavLink to="/" aria-label="FrogType home" className="shrink-0 justify-self-start rounded-lg">
           <Logo className="h-6 min-[360px]:h-7 lg:h-9" />
         </NavLink>
@@ -92,10 +93,10 @@ export function Layout() {
                   to={to}
                   end={end}
                   className={({ isActive }) =>
-                    `flex h-10 items-center gap-1.5 rounded-full px-2.5 text-xs font-medium transition-colors lg:gap-3 lg:px-4 lg:text-sm xl:px-7 ${isActive ? 'bg-nav-active text-brand' : 'text-text/65 hover:text-text'}`
+                    `flex items-center gap-1.5 rounded-full px-2.5 text-xs font-medium transition-colors lg:px-4 ${onTest ? 'h-8 lg:gap-2 xl:px-6' : 'h-10 lg:gap-3 lg:text-sm xl:px-7'} ${isActive ? 'bg-nav-active text-brand' : 'text-text/65 hover:text-text'}`
                   }
                 >
-                  <Icon size={20} />
+                  <Icon size={onTest ? 16 : 20} />
                   {label}
                 </NavLink>
               </li>
@@ -246,7 +247,7 @@ export function Layout() {
         <Outlet />
       </main>
 
-      <footer className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-t border-surface py-4 text-xs text-sub">
+      <footer className={`flex flex-wrap items-center justify-between gap-x-6 gap-y-2 text-xs text-sub ${onTest ? 'focus-hide pt-2 pb-8 lg:px-2' : 'border-t border-surface py-4'}`}>
         <nav aria-label="Footer">
           <ul className="flex flex-wrap items-center gap-x-4 gap-y-1">
             {DONATION_URL && (

@@ -17,7 +17,11 @@ test('typing test is the landing page and starts on first key', async ({ page })
   await expect(page.getByTestId('progress')).toHaveText('30');
   const [first, second] = await wordsOnScreen(page, 2);
   await typeText(page, `${first} ${second!.slice(0, 2)}`);
-  await expect(page.getByTestId('live-wpm')).toBeVisible();
+  // only the words and the timer stay on screen while typing
+  await expect(page.getByTestId('progress')).toBeVisible();
+  await expect(page.getByTestId('live-wpm')).toHaveCount(0);
+  await expect(page.getByRole('banner')).toBeHidden();
+  await expect(page.getByRole('contentinfo')).toBeHidden();
   // caret sits on the next untyped letter (regression: offsets were once double-counted)
   await expect
     .poll(() =>
@@ -106,7 +110,7 @@ test('tab restarts the test', async ({ page }) => {
   await typeText(page, 'xyz');
   await page.keyboard.press('Tab');
   await expect(page.getByTestId('words').locator('.text-error')).toHaveCount(0);
-  await expect(page.getByTestId('live-wpm')).toHaveCount(0);
+  await expect(page.getByRole('banner')).toBeVisible();
 });
 
 test('settings persist across reloads', async ({ page }) => {

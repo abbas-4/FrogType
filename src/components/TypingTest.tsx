@@ -36,6 +36,8 @@ interface Props {
   toolbar?: ReactNode;
   /** on-screen keyboard with finger guidance below the words (lessons) */
   keyboard?: boolean;
+  /** test page: words run from under the logo's "g" to the same margin on the right, at a larger size, key hints sit at the bottom of the page, and only the timer shows while typing */
+  wide?: boolean;
 }
 
 const fontStacks = {
@@ -44,7 +46,7 @@ const fontStacks = {
   serif: 'ui-serif, Georgia, Cambria, "Times New Roman", serif',
 };
 
-export function TypingTest({ source, sourceKey, meta, onComplete, resultExtra, resultOverlay, onNext, autoFocus = true, toolbar, keyboard = false }: Props) {
+export function TypingTest({ source, sourceKey, meta, onComplete, resultExtra, resultOverlay, onNext, autoFocus = true, toolbar, keyboard = false, wide = false }: Props) {
   const settings = useSettings();
   const t = useTypingTest(source, sourceKey);
   const { state, live, running, finished, challengeId, consumeChallenge } = t;
@@ -269,11 +271,12 @@ export function TypingTest({ source, sourceKey, meta, onComplete, resultExtra, r
 
   return (
     // Centred block with left-aligned text flow inside (Monkeytype-style), capped so lines stay readable on wide screens.
-    <div className="mx-auto w-full max-w-6xl">
-      <div className="relative mb-3 flex h-8 items-end gap-6 text-xl tabular-nums text-brand" aria-live="off">
+    // `wide` instead starts under the logo's "g" (60px in at its lg size), with the same margin on the right.
+    <div data-wide={wide || undefined} className={wide ? 'flex w-full flex-1 flex-col md:mt-[max(0px,18vh-111px)] lg:px-15' : 'mx-auto w-full max-w-6xl'}>
+      <div className={`relative ${wide ? 'mb-3 md:mb-5' : 'mb-3'} flex h-8 items-end gap-6 text-xl tabular-nums text-brand`} aria-live="off">
         {toolbar && <div className="focus-hide absolute bottom-0 left-1/2 z-10 -translate-x-1/2 text-base">{toolbar}</div>}
         <span data-testid="progress">{progressLabel}</span>
-        {settings.showLiveWpm && running && (
+        {settings.showLiveWpm && running && !wide && (
           <>
             <span className="text-sub" data-testid="live-wpm">{Math.round(live.wpm)} wpm</span>
             <span className="text-sub">{Math.floor(live.accuracy)}%</span>
@@ -284,7 +287,7 @@ export function TypingTest({ source, sourceKey, meta, onComplete, resultExtra, r
       <div
         className="relative cursor-text"
         onClick={focus}
-        style={{ fontFamily: fontStacks[settings.fontFamily], fontSize: `min(${settings.fontSize}rem, 6.5vw)`, lineHeight: 1.6 }}
+        style={{ fontFamily: fontStacks[settings.fontFamily], fontSize: `min(${settings.fontSize * (wide ? 8 / 7 : 1)}rem, 6.5vw)` /* wide: the default 28px becomes 32px */, lineHeight: 1.6 }}
       >
         <input
           ref={inputRef}
@@ -312,7 +315,8 @@ export function TypingTest({ source, sourceKey, meta, onComplete, resultExtra, r
               </>
             )}
           </div>
-          <div ref={wordsRef} className="words flex flex-wrap select-none" data-testid="words">
+          {/* wide: a line's last word may drop its trailing gap past the edge, so lines reach the right margin */}
+          <div ref={wordsRef} className={`words flex flex-wrap select-none ${wide ? '-mr-[0.6em]' : ''}`} data-testid="words">
             {state.words.map((w, i) => (
               <Word key={i} word={w} input={state.inputs[i] ?? ''} active={i === state.wordIndex} committed={i < state.wordIndex} />
             ))}
@@ -331,7 +335,7 @@ export function TypingTest({ source, sourceKey, meta, onComplete, resultExtra, r
 
       {keyboard && <LessonKeyboard target={nextTarget(state.words, state.inputs, state.wordIndex)} />}
 
-      <div className="mt-8 flex flex-col items-center gap-3">
+      <div className={`mt-8 flex flex-col items-center gap-3 ${wide ? 'flex-1' : ''}`}>
         <button
           type="button"
           onClick={() => restart(false)}
@@ -341,7 +345,7 @@ export function TypingTest({ source, sourceKey, meta, onComplete, resultExtra, r
           <RotateCcw size={20} />
         </button>
         {notice && <p role="status" className="text-sm text-error">{notice}</p>}
-        <p className="focus-hide text-xs text-sub">
+        <p className="focus-hide mt-auto text-xs text-sub">
           {state.limit.kind === 'zen' && (
             <>
               <kbd className="rounded bg-surface px-1.5 py-0.5">shift + enter</kbd> finish ·{' '}

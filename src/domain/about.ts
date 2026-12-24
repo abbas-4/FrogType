@@ -17,7 +17,7 @@ export const aboutShots: { path: string; name: string; src: string; alt: string;
     name: 'Typing test',
     src: '/images/frogtype-typing-test.png',
     alt: 'FrogType typing test in progress, with the timer, live WPM and accuracy above the words',
-    caption: 'Only the words, the timer and your live speed stay in focus while you type.',
+    caption: 'Only the words and the timer stay in focus while you type.',
   },
   {
     path: 'lessons',
