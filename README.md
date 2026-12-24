@@ -38,7 +38,7 @@ Requires Node 20+ (developed on Node 24).
 
 ## Features
 
-- **Typing test.** Time mode (15/30/60/120 s or custom, 5–600 s), words mode (10/25/50/100 or custom, 5–500), punctuation, numbers, difficulty (easy/normal/hard), English/Spanish/German word lists. Live WPM and accuracy, a smooth caret, three-line scrolling, Tab to restart, Ctrl/Alt+Backspace to delete a word.
+- **Typing test.** Time mode (15/30/60/120 s or custom, 5–600 s), words mode (10/25/50/100 or custom, 5–500), punctuation, numbers, difficulty (easy/normal/hard), English/Spanish/German word lists. Only the timer shows while typing, with WPM and accuracy in the results. A smooth caret, three-line scrolling, Tab to restart, Ctrl/Alt+Backspace to delete a word.
 - **Accurate metrics.** WPM counts the characters of correctly typed words plus their spaces (÷5 per minute). Raw counts every typed character. Accuracy is keystroke-based (corrected mistakes still count). Consistency is derived from the per-second raw WPM's coefficient of variation.
 - **Reliable timing.** `performance.now()`. The timer starts on the first keystroke, and time mode ends exactly at the limit even when the browser throttles timers. Hiding the tab mid-test resets the test instead of recording a misleading result. Tests that are too short, implausibly fast (>300 WPM), below 50% accuracy, mismatched with the timer, or mostly idle are marked invalid and never saved.
 - **Results.** WPM, raw, accuracy, consistency, correct/incorrect/extra/missed characters, duration, mode, a WPM-over-time chart with error markers, XP earned, personal bests and achievements.

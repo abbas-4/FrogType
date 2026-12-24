@@ -91,7 +91,7 @@ export default function SettingsPage() {
           <Row title="Reduced motion" description="System follows your OS setting.">
             <Segmented label="Reduced motion" value={s.reducedMotion} onChange={set('reducedMotion')} options={[{ value: 'system', label: 'System' }, { value: 'on', label: 'On' }, { value: 'off', label: 'Off' }]} />
           </Row>
-          <Toggle label="Live WPM" description="Show speed and accuracy while typing." checked={s.showLiveWpm} onChange={set('showLiveWpm')} />
+          <Toggle label="Live WPM" description="Show speed and accuracy while typing in lessons, drills and the daily challenge." checked={s.showLiveWpm} onChange={set('showLiveWpm')} />
           <Row title="Lesson keyboard" description="On-screen keyboard that lights up the next key in lessons.">
             <Segmented label="Lesson keyboard" value={s.keyboard} onChange={set('keyboard')} options={[{ value: 'full', label: 'Full' }, { value: 'compact', label: 'Compact' }, { value: 'off', label: 'Off' }]} />
           </Row>
