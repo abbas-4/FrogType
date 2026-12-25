@@ -121,12 +121,14 @@ const SEO_PAGES = [
   },
   {
     path: 'privacy',
+    component: 'LegalPage',
     title: 'Privacy – FrogType',
     description: 'What FrogType stores about you, why, who can see it, how to download or delete it, and what stays in your browser when you type without an account.',
     body: legalBody(privacy),
   },
   {
     path: 'terms',
+    component: 'LegalPage',
     title: 'Terms – FrogType',
     description: 'The rules for using FrogType: accounts, fair use, leaderboards, what happens to what you add, and what this free service does not promise.',
     body: legalBody(terms),
