@@ -133,6 +133,15 @@ describe('after a finished test', { timeout: 30_000 }, () => {
     return userEvent.setup({ delay: 30 });
   }
 
+  it('promises no rank to a run below the accuracy the boards require', async () => {
+    const show = (accuracy: number) => render(<GuestSpotlight result={makeResult({ mode: 'words', mode2: 10, accuracy })} />, { wrapper: MemoryRouter });
+    const low = show(74.9);
+    expect(await screen.findByText('Claim your pad', {}, OPEN)).toBeInTheDocument();
+    low.unmount();
+    show(75);
+    expect(await screen.findByText('Claim pad #2', {}, OPEN)).toBeInTheDocument();
+  });
+
   async function finishTest(user: ReturnType<typeof userEvent.setup>) {
     await user.type(screen.getByTestId('typing-input'), 'frog type');
     await screen.findByTestId('results');

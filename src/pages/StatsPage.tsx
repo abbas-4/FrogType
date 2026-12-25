@@ -32,7 +32,7 @@ export default function StatsPage() {
   const tests = useMemo(() => filterRange(progress.history, range, now), [progress.history, range, now]);
   const s = useMemo(() => summarize(tests, progress.history, now), [tests, progress.history, now]);
   const series = useMemo(() => tests.map((t, i) => ({ n: i + 1, wpm: Math.round(t.wpm), raw: Math.round(t.raw), accuracy: Math.round(t.accuracy * 10) / 10, consistency: Math.round(t.consistency) })), [tests]);
-  const days = range === '7d' ? 7 : range === '30d' ? 30 : range === '90d' ? 90 : 90;
+  const days = range === '7d' ? 7 : range === '30d' ? 30 : 90;
   const activity = useMemo(() => dailyActivity(tests, now, days), [tests, now, days]);
   const weekly = useMemo(() => groupProgress(tests, 'week'), [tests]);
   const monthly = useMemo(() => groupProgress(tests, 'month'), [tests]);

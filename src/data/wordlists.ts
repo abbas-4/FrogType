@@ -26,4 +26,3 @@ export function getWordList(language: Language, difficulty: Difficulty): string[
   return base;
 }
 
-export const englishWords = english;

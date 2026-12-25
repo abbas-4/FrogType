@@ -1,9 +1,8 @@
 import type { Progress, TestResult } from '../types';
-import { lessons } from './lessons';
+import { lessonIds } from './lessonIds';
 
 export interface AchievementContext {
   progress: Progress;
-  currentStreak: number;
   longestStreak: number;
 }
 
@@ -88,7 +87,7 @@ export function practiceTotals(p: Progress): { tests: number; ms: number } {
 const testCount = (c: AchievementContext) => practiceTotals(c.progress).tests;
 const bestWpm = (p: Progress) => valid(p).filter((t) => t.durationMs >= 10_000).reduce((m, t) => Math.max(m, t.wpm), 0);
 const dailyDone = (p: Progress) => Object.values(p.daily).filter((d) => d.completed).length;
-const lessonsPassed = (p: Progress) => lessons.filter((l) => p.lessons[l.id]?.completed).length;
+const lessonsPassed = (p: Progress) => lessonIds.filter((id) => p.lessons[id]?.completed).length;
 const personalBests = (p: Progress) => p.xp.filter((x) => x.key.startsWith('pr:')).length;
 const totalMinutes = (p: Progress) => practiceTotals(p).ms / 60_000;
 const longestTestMs = (p: Progress) => valid(p).reduce((m, t) => Math.max(m, t.durationMs), 0);
@@ -209,7 +208,7 @@ export const achievements: Achievement[] = [
     description: 'Improve a lesson’s best speed by 15 WPM over your first attempt at it.',
     ...goal(15, 'wpm gained', (c) => glowUp(c.progress)),
   },
-  { id: 'all-lessons', title: 'Graduate', short: 'GRADUATE', icon: 'diploma', branch: 'learning', tier: 'epic', description: 'Pass every lesson.', ...goal(lessons.length, 'lessons', (c) => lessonsPassed(c.progress)) },
+  { id: 'all-lessons', title: 'Graduate', short: 'GRADUATE', icon: 'diploma', branch: 'learning', tier: 'epic', description: 'Pass every lesson.', ...goal(lessonIds.length, 'lessons', (c) => lessonsPassed(c.progress)) },
 
   // ---------------------------------------------------------------- daily challenge
   { id: 'daily-champion', title: 'Challenge Accepted', short: 'DAILY', icon: 'crown', branch: 'daily', tier: 'common', description: 'Beat a daily challenge target.', ...goal(1, 'challenges', (c) => dailyDone(c.progress)) },

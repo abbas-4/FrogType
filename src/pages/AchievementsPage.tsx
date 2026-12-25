@@ -55,7 +55,7 @@ function useNodes(progress: Progress): NodeView[] {
   }, []);
   return useMemo(() => {
     const streaks = calcStreaks(activityDays(progress.history), localDay(new Date()));
-    const ctx = { progress, currentStreak: streaks.current, longestStreak: streaks.longest };
+    const ctx = { progress, longestStreak: streaks.longest };
     const signedIn = progressOwner() !== null;
     const secretIds = achievements.filter((a) => a.secret).map((a) => a.id);
     return achievements.map((a) => {

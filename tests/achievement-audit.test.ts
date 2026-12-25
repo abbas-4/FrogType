@@ -12,7 +12,7 @@ import type { Progress, TestResult } from '../src/types';
 import { makeResult } from './fixtures';
 
 const now = new Date('2026-12-15T12:00:00Z');
-const ctx = (progress: Progress) => ({ progress, currentStreak: 0, longestStreak: 0 });
+const ctx = (progress: Progress) => ({ progress, longestStreak: 0 });
 const ids = (p: Progress) => newlyUnlocked(ctx(p)).map((a) => a.id);
 
 /** Someone hammering random keys (and the space bar) through a real test, as the typing engine scores it. */

@@ -16,6 +16,6 @@ export function saveResult(r: TestResult, ctx: { lesson?: Lesson; daily?: DailyC
   progressStore.set(signedIn ? { ...out.progress, pendingSync: [...out.progress.pendingSync, r.id] } : out.progress);
   announceUnlocks(out.unlocked);
   if (out.levelAfter > out.levelBefore) pushToast(`Level ${out.levelAfter}`, 'Keep it up.');
-  if (signedIn) void syncNow();
+  if (signedIn) void syncNow(true);
   return out;
 }

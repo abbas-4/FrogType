@@ -103,6 +103,12 @@ describe('typing engine', () => {
     expect(after).toBe(s);
   });
 
+  it('ignores Backspace after the time limit, as the server replay does', () => {
+    const s = run(initEngine(['ab', 'cd'], { kind: 'time', seconds: 1 }), [{ type: 'char', char: 'a', now: 0 }, { type: 'backspace', word: false, now: 1050 }]);
+    expect(s.inputs[0]).toBe('a');
+    expect(s.finishedAt).toBe(1000);
+  });
+
   it('reset restores a pristine state', () => {
     const s = run(initEngine(['ab'], { kind: 'words' }), [{ type: 'char', char: 'a', now: 0 }]);
     const r = engineReducer(s, { type: 'reset', words: ['xy'], limit: { kind: 'time', seconds: 15 } });

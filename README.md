@@ -20,7 +20,7 @@ npm install
 npm run dev          # http://localhost:5173
 ```
 
-Requires Node 20+ (developed on Node 24).
+Requires Node 22.22.2+ or 24.15+ (developed on Node 24).
 
 | Script | What it does |
 | --- | --- |

@@ -20,10 +20,13 @@ export interface LeaderboardRow {
 export const BOARD_SIZE = 50;
 
 export async function getLeaderboard(scope: 'global' | 'friends', mode: 'time' | 'words', mode2: number): Promise<LeaderboardRow[]> {
-  const { data, error } = await requireClient().rpc('get_leaderboard', { p_scope: scope, p_mode: mode, p_mode2: mode2, p_limit: BOARD_SIZE });
+  const [{ data, error }, extra] = await Promise.all([
+    requireClient().rpc('get_leaderboard', { p_scope: scope, p_mode: mode, p_mode2: mode2, p_limit: BOARD_SIZE }),
+    scope === 'global' ? fromPlayersApi<LeaderboardRow[]>(`mode=${mode}&mode2=${mode2}`, []) : [],
+  ]);
   if (error) throw error;
   const rows = (data ?? []) as LeaderboardRow[];
-  return scope === 'global' ? mergeRows(rows, await fromPlayersApi<LeaderboardRow[]>(`mode=${mode}&mode2=${mode2}`, [])) : rows;
+  return scope === 'global' ? mergeRows(rows, extra) : rows;
 }
 
 /**
@@ -41,7 +44,7 @@ export function mergeRows(real: LeaderboardRow[], extra: LeaderboardRow[], limit
 /** Any failure (offline, local dev without functions, HTML fallback) means nothing extra, never an error. */
 async function fromPlayersApi<T>(query: string, fallback: T): Promise<T> {
   try {
-    const res = await fetch(`/api/players?${query}`);
+    const res = await fetch(`/api/players?${query}`, { signal: AbortSignal.timeout(3000) });
     return res.ok ? ((await res.json()) as T) ?? fallback : fallback;
   } catch {
     return fallback;

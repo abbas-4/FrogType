@@ -45,7 +45,7 @@ export function TestPage() {
             },
     [options, mode, mode2, ranked, customWords],
   );
-  const key = `${mode}-${mode2}-${options.language}-${options.difficulty}-${options.punctuation}-${options.numbers}-${ranked}-${customRun}`;
+  const key = `${mode}-${mode2}-${options.language}-${options.difficulty}-${options.punctuation}-${options.numbers}-${customRun}`;
   const meta = useMemo(() => ({ mode, mode2 }), [mode, mode2]);
   const onComplete = useCallback((r: Parameters<typeof saveResult>[0]) => saveResult(r), []);
 

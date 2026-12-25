@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { act, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { TypingTest } from '../src/components/TypingTest';
@@ -67,6 +67,37 @@ describe('<TypingTest>', () => {
     const user = setup(['<b>x</b>']);
     await user.type(screen.getByTestId('typing-input'), '<b>');
     expect(document.querySelector('[data-testid="words"] b')).toBeNull();
+  });
+});
+
+describe('<TypingTest> input and source changes', () => {
+  const ui = (sourceKey: string) => (
+    <MemoryRouter>
+      <TypingTest source={{ kind: 'fixed', words: ['ab', 'é'] }} sourceKey={sourceKey} meta={{ mode: 'custom', mode2: 2 }} onComplete={() => null} />
+    </MemoryRouter>
+  );
+
+  it('switching away from a finished test and back starts fresh instead of showing the old result', async () => {
+    const { rerender } = render(ui('time-30'));
+    await userEvent.type(screen.getByTestId('typing-input'), 'ab é');
+    await screen.findByTestId('results');
+    rerender(ui('time-60'));
+    rerender(ui('time-30'));
+    expect(screen.queryByTestId('results')).toBeNull();
+    expect(screen.getByTestId('progress')).toHaveTextContent('0/2');
+  });
+
+  it('a dead key waits for its letter, and pasted text types nothing', async () => {
+    render(ui('t'));
+    const input = screen.getByTestId<HTMLInputElement>('typing-input');
+    await userEvent.type(input, 'ab ');
+    fireEvent.input(input, { target: { value: '´' }, isComposing: true });
+    expect(screen.queryByTestId('results')).toBeNull();
+    expect(document.querySelector('[data-active] .text-error')).toBeNull();
+    await userEvent.paste('é');
+    expect(screen.queryByTestId('results')).toBeNull();
+    fireEvent.input(input, { target: { value: 'é' }, isComposing: true });
+    expect(await screen.findByTestId('results')).toBeInTheDocument();
   });
 });
 

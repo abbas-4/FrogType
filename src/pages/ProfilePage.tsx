@@ -1,14 +1,13 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { BarChart3, ChevronRight, Eye, EyeOff, Medal, Pencil, Trophy } from 'lucide-react';
-import { Line, LineChart, ResponsiveContainer, YAxis } from 'recharts';
 import { AchievementIcon } from '../components/AchievementIcon';
 import { Avatar } from '../components/Avatar';
 import { ProfileEditor } from '../components/ProfileEditor';
 import { ResendButton } from '../components/AuthForm';
 import { Field } from '../components/forms';
 import { Button, Card, Notice, Stat } from '../components/ui';
-import { achievements } from '../domain/achievements';
+import { achievements, practiceTotals } from '../domain/achievements';
 import { levelFromXp, totalXp } from '../domain/progression';
 import { formatDuration, summarize, type Summary } from '../domain/stats';
 import { useAuth } from '../state/auth';
@@ -34,6 +33,7 @@ export default function ProfilePage() {
   }, [editing]);
   const valid = progress.history.filter((t) => t.valid);
   const s = summarize(valid, progress.history, now);
+  const totals = practiceTotals(progress); // history keeps the latest 1000 tests; these count every one
   const xp = totalXp(progress.xp);
   const lvl = levelFromXp(xp);
   const profile = auth.profile;
@@ -117,7 +117,7 @@ export default function ProfilePage() {
       <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6">
         <Card><Stat label="best wpm" value={s.bestWpm.toFixed(1)} /></Card>
         <Card><Stat label="avg accuracy" value={`${s.avgAccuracy.toFixed(1)}%`} /></Card>
-        <Card><Stat label="tests" value={s.tests} /></Card>
+        <Card><Stat label="tests" value={totals.tests} /></Card>
         <Card><Stat label="streak" value={`${s.currentStreak}d`} /></Card>
         <Card><Stat label="total xp" value={xp} /></Card>
         <Card><Stat label="achievements" value={Object.keys(progress.achievements).length} /></Card>
@@ -125,7 +125,7 @@ export default function ProfilePage() {
 
       <div className="grid gap-6 lg:grid-cols-2">
         <AchievementsPreview unlocked={progress.achievements} />
-        <StatsPreview s={s} valid={valid} />
+        <StatsPreview s={s} totalMs={totals.ms} valid={valid} />
       </div>
 
       {auth.user && <SyncPanel userId={auth.user.id} pending={progress.pendingSync.length} />}
@@ -267,26 +267,30 @@ function AchievementsPreview({ unlocked }: { unlocked: Progress['achievements'] 
 const PREVIEW_TESTS = 20;
 
 /** Avg wpm, time and words aren't in the stat row above, so the preview shows those plus a recent-wpm sparkline. */
-function StatsPreview({ s, valid }: { s: Summary; valid: TestResult[] }) {
-  const series = valid.slice(-PREVIEW_TESTS).map((t, i) => ({ n: i + 1, wpm: Math.round(t.wpm) }));
+function StatsPreview({ s, totalMs, valid }: { s: Summary; totalMs: number; valid: TestResult[] }) {
+  const series = valid.slice(-PREVIEW_TESTS).map((t) => Math.round(t.wpm));
+  const [low, high] = [Math.min(...series) - 5, Math.max(...series) + 5];
   return (
     <PreviewCard to="/stats" icon={<BarChart3 size={22} />} title="Statistics" count="All time" linkLabel="All statistics">
       <div className="grid grid-cols-3 gap-3">
         <Stat label="avg wpm" value={s.avgWpm.toFixed(1)} />
-        <Stat label="typing time" value={formatDuration(s.totalMs)} />
+        <Stat label="typing time" value={formatDuration(totalMs)} />
         <Stat label="words" value={s.totalWords} />
       </div>
       <h3 className="mt-4 mb-1 text-xs uppercase tracking-wider text-sub">WPM, last {Math.min(valid.length, PREVIEW_TESTS)} tests</h3>
       {series.length < 2 ? (
         <p className="py-6 text-center text-sm text-sub">Finish a couple of tests to see your trend.</p>
       ) : (
-        <div className="h-24" role="img" aria-label={`WPM over your last ${series.length} tests`}>
-          <ResponsiveContainer>
-            <LineChart data={series} margin={{ top: 4, right: 4, bottom: 4, left: 4 }}>
-              <YAxis hide domain={['dataMin - 5', 'dataMax + 5']} />
-              <Line dataKey="wpm" stroke="var(--ft-brand)" strokeWidth={2} dot={false} isAnimationActive={false} />
-            </LineChart>
-          </ResponsiveContainer>
+        <div className="h-24 p-1" role="img" aria-label={`WPM over your last ${series.length} tests`}>
+          <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="h-full w-full overflow-visible">
+            <polyline
+              points={series.map((wpm, i) => `${(i / (series.length - 1)) * 100},${((high - wpm) / (high - low)) * 100}`).join(' ')}
+              fill="none"
+              stroke="var(--ft-brand)"
+              strokeWidth={2}
+              vectorEffect="non-scaling-stroke"
+            />
+          </svg>
         </div>
       )}
     </PreviewCard>
