@@ -21,7 +21,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return {
     title: doc.title,
     description: doc.description,
-    alternates: { canonical: doc.path },
+    // replaces the layout's whole `alternates` object, so the llms.txt link is repeated here
+    alternates: { canonical: doc.path, types: { 'text/plain': [{ url: '/llms.txt', title: 'llms.txt' }] } },
     openGraph: {
       type: 'website',
       siteName: SITE_NAME,
