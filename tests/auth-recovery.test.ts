@@ -126,6 +126,14 @@ describe('recovery and sign-up requests', () => {
     expect(h.calls.map((c) => c.fn)).toEqual(['updateUser', 'signOut']);
     expect(h.calls[1]!.args).toEqual([{ scope: 'others' }]);
   });
+  it('changing the password sends the current one, so the server can require it too', async () => {
+    await social.changePassword('a@b.co', 'Old-Passw0rd', 'New-Passw0rd');
+    expect(h.calls[1]).toEqual({ fn: 'updateUser', args: [{ password: 'New-Passw0rd', current_password: 'Old-Passw0rd' }] });
+  });
+  it('changing to an address that has an account looks the same as to a free one', async () => {
+    h.next.updateUser = { error: { code: 'email_exists', status: 422, message: 'A user with this email address has already been registered' } };
+    await expect(social.changeEmail('a@b.co', 'Old-Passw0rd', 'taken@b.co')).resolves.toBeUndefined();
+  });
   it('sign-up sends only the username; privacy comes from the server defaults (public, on leaderboards)', async () => {
     await social.signUp('a@b.co', 'Good-Passw0rd', 'valid_name');
     expect((h.calls[0]!.args[0] as { options: { data: unknown } }).options.data).toEqual({ username: 'valid_name' });

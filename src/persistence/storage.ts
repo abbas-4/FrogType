@@ -273,7 +273,7 @@ export function saveProgress(p: Progress, owner: string | null = null): Progress
   }
 }
 
-/** Removes an account's local copy (used on "sign out and forget this browser" and account deletion). */
+/** Removes an account's local copy (signing out of a tab-only session, and account deletion). */
 export function removeProgress(owner: string): void {
   try {
     localStorage.removeItem(progressKey(owner));

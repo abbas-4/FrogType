@@ -100,6 +100,9 @@ if (!config.ok && config.reason !== 'not configured') console.error(`FrogType: o
 // listener can read the session this tab actually holds.
 export const AUTH_STORAGE_KEY = config.ok ? `sb-${new URL(url!).hostname.split('.')[0]}-auth-token` : 'sb-auth-token';
 
+/** True when this tab holds a tab-only session ("Keep me signed in" off). */
+export const isTabOnlySession = () => read(() => sessionStorage, AUTH_STORAGE_KEY) !== null;
+
 /**
  * User id of the session stored for THIS tab (its sessionStorage copy, else the shared localStorage one).
  * supabase-js broadcasts SIGNED_IN / TOKEN_REFRESHED / SIGNED_OUT to other tabs without touching their storage, so

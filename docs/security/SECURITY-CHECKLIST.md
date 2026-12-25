@@ -6,14 +6,14 @@ Settings that code cannot enforce. Do these before a public launch, and re-check
 
 ### Database
 
-- [ ] Apply migrations in order with `supabase db push`: `20261122000000_init.sql`, `20261123000000_security_hardening.sql`, then `20261124000000_account_profiles.sql`. Never edit an applied migration; add a new one.
+- [ ] Apply every file in `supabase/migrations`, in order, with `supabase db push` (`supabase migration list` shows what is missing). Never edit an applied migration; add a new one.
 - [ ] **Take a backup before applying the hardening migration to a populated database.** It is non-destructive. Existing XP, achievements and leaderboard rows are kept, marked unverified, and hidden from public views. Existing profiles keep their visibility. The backfill runs `ft_award` once per profile in one transaction, so check row counts first on a large database.
-- [ ] After applying, run these read-only checks in the SQL editor. Expected results: zero rows, `{get_leaderboard,get_public_profile,username_available}`, zero rows.
+- [ ] After applying, run these read-only checks in the SQL editor. Expected results: zero rows, `{email_for_sign_in,get_leaderboard,get_public_profile,username_available}`, zero rows. Do not revoke `email_for_sign_in`: username sign-in needs it.
   ```sql
   -- every public function pins search_path
   select proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
    where nspname = 'public' and prokind = 'f' and not coalesce('search_path=""' = any(proconfig), false);
-  -- anon can only execute the two public read RPCs
+  -- anon can only execute the public RPCs
   select array_agg(proname order by proname) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
    where nspname = 'public' and has_function_privilege('anon', p.oid, 'execute');
   -- no table without RLS
@@ -33,6 +33,7 @@ Settings that code cannot enforce. Do these before a public launch, and re-check
 | Password requirements | **Lowercase, uppercase letters and digits** | Matches the UI |
 | Leaked-password protection | **On** (Pro plan) | Rejects known-breached passwords |
 | Secure password change | **On** | Changing a password requires a recent sign-in |
+| Require current password | **On**, once the deployed site sends it | The server, not only the form, checks the old password. Recovery links are exempt |
 | Email OTP / link expiry | **900 s** | Recovery links expire after 15 min |
 | Site URL | `https://<your-domain>` | |
 | Redirect URLs | `https://<your-domain>/reset-password`, `https://<your-domain>/profile` and `https://<your-domain>/settings` only | Exact URLs, no wildcards: prevents open redirects of auth codes. `/settings` receives email-change links |
@@ -112,7 +113,7 @@ On `main` (**Settings → Rules → Rulesets**):
   - `Database, integration and online e2e (local Supabase)`
   - `Secret scan (gitleaks, full history)`
   - `Analyze (javascript-typescript)`
-  - `review`
+  - `Agents site (audit, lint, types, build, tests)`
 - [ ] Block force pushes and deletion. Require conversation resolution.
 
 **Settings → Code security:**
