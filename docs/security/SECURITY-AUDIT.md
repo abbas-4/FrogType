@@ -78,7 +78,7 @@ Severity reflects impact if the cloud features are deployed. Status vocabulary: 
   - Sync captures (generation, user id) and uses a client pinned to that session's access token, so in-flight requests can't switch identity. It re-checks identity before each mutation and before every local write, and persists queue progress per item.
   - Guest data is offered as an explicit, one-time move into the account, then removed from guest storage.
   - Profile responses arriving after an account switch are discarded.
-  - A "Sign out and remove my data from this browser" option was added.
+  - Signing out of a tab-only session ("Keep me signed in" off) removes the account's local copy, unless it holds unsynced tests or saved custom texts.
 - **Evidence:** unit `sync-isolation.test.ts` (A/B histories; A's offline queue never uploaded as B; sign-out during an in-flight sync abandons the run, with uploads only under A's token; guest consent; stale profile); unit `security-storage.test.ts`; e2e `two accounts sharing a browser…`, `a queued result that failed to upload is never sent under the next account`.
 
 ### FT-04 — Password recovery could not be completed (Medium) — Fixed and verified (local GoTrue)
@@ -209,7 +209,7 @@ Severity reflects impact if the cloud features are deployed. Status vocabulary: 
 | N-12 | Low | Password inputs had no max length; error messages from auth were shown raw (could vary by account state) | Max 72; normalised generic messages | Fixed and verified |
 | N-13 | Info | Supabase session tokens live in localStorage, so any XSS could steal them | Strict CSP, no HTML injection sinks (`dangerouslySetInnerHTML`/`innerHTML` absent; Semgrep clean), React escaping | Mitigated with residual risk |
 
-Areas reviewed and found sound: no SQL built from strings (all PL/pgSQL is static or parameterized), no open redirects (the reset redirect is built from `window.location.origin` and Supabase enforces an allow-list), no `eval`/HTML sinks, no third-party scripts, usernames constrained by regex at the database, and React escaping for all dynamic text.
+Areas reviewed and found sound: no SQL built from strings (all PL/pgSQL is static or parameterized), no open redirects (the reset redirect is built from `window.location.origin` and Supabase enforces an allow-list), no `eval`/HTML sinks, no third-party scripts except Cloudflare Turnstile when CAPTCHA is on, usernames constrained by regex at the database, and React escaping for all dynamic text.
 
 ## Remaining risks
 
@@ -228,6 +228,21 @@ Areas reviewed and found sound: no SQL built from strings (all PL/pgSQL is stati
 - Real SMTP deliverability for recovery and confirmation emails (local mailpit was used).
 - First CI runs on GitHub; these happen on the PR.
 - OWASP ZAP was not run: there is no deployed target, and the local preview is covered by the header assertions and browser tests.
+
+## Follow-up audit (2026-12-25)
+
+Re-checked the claims above against all later migrations and features. Fixed:
+
+| Severity | Finding | Fix | Evidence |
+|---|---|---|---|
+| Medium | One account could store far more test detail than the 20,000-test limit intended | 50 MB per account (`20261225000000_submission_bounds.sql`) | pgTAP `submission_bounds` |
+| Medium | Three malformed fields passed validation and failed only after the replay, which undid the call's rate-limit counters | Rejected in `ft_validate_test` before the replay | pgTAP `submission_bounds` |
+| Medium | The option to remove local data at sign-out had disappeared from the UI | Signing out of a tab-only session removes the synced local copy | unit `account-ui` |
+| Low | Sign-out did nothing when the server was unreachable | Falls back to ending this browser's session | unit `account-ui` |
+| Low | The current password was checked only by the form | Sent to the server; `require_current_password` on | unit `auth-recovery`, integration `accounts` |
+| Low | Changing email said when an address was already registered | Same answer as for a free address | unit `auth-recovery` |
+| Low | The bundle secret check ran in CI, not in the build that ships | Part of `npm run build` | build |
+| Low | `agents/` had no CI, audit or Dependabot coverage | CI job and Dependabot entry | CI |
 
 ## Second review (Phase 7)
 

@@ -80,7 +80,7 @@ Without configuration, Profile and Leaderboards say plainly that online features
 
 `supabase/migrations/20261122000000_init.sql` creates: `profiles`, `typing_tests`, `leaderboard_entries`, `lessons`, `lesson_progress`, `achievements`, `user_achievements`, `xp_transactions`, `daily_challenges`, `challenge_submissions` and `friendships`.
 
-- **RLS on every table.** Users can read only their own private rows. Profiles are readable when public.
+- **RLS on every table.** Users can read only their own private rows. Public profiles are served by an RPC, never by reading the table.
 - **No client writes to stats tables.** There are no INSERT/UPDATE policies on tests, XP, achievements, lesson progress, leaderboard or challenge tables. All writes go through `SECURITY DEFINER` functions:
   - `submit_test`: validates every field, checks that WPM is backed by the reported characters and that time-mode duration matches, rate-limits (1 per 2 s, 1000/day), is idempotent by id, and ranks only fresh, standard-mode English results.
   - `import_tests`: one-time migration, at most 200 per call and 3000 per hour, stored unranked.
@@ -128,7 +128,7 @@ See [docs/security/SECURITY-AUDIT.md](docs/security/SECURITY-AUDIT.md) for the f
 - **Leaderboards rank only server-verified results.** The passage comes from the server and the server re-scores the keystroke log, so edited scores and replays don't rank. A bot or modified client that types the real passage with human-like timing still can; rankings are not proof of human typing.
 - **Lesson and daily-challenge rewards** are recorded server-side but marked unverified, because those passages are generated in the browser. Public profiles show verified XP and achievements only.
 - **Visibility is the user's choice.** New accounts start public and on leaderboards; Settings → Privacy turns either off immediately, enforced by the database, not just the UI.
-- **Each account has its own local storage** in the browser. Guest progress moves into an account only if you accept. Use **Sign out and remove my data from this browser** on shared machines.
+- **Each account has its own local storage** in the browser. Guest progress moves into an account only if you accept. On a shared machine, untick **Keep me signed in** and use **Sign out** when you finish: that removes your synced history from the browser. Unsynced tests and saved custom texts stay until you use **Settings → Data → Clear local data** before signing out.
 - Local data is not encrypted, and tampered local data only affects local stats.
 - The daily challenge uses the device clock's UTC date.
 - Some Android keyboards don't send reliable key events.
