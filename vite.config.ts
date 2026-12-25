@@ -327,13 +327,8 @@ export default defineConfig(({ mode }) => {
   const cspMeta: Plugin = {
     name: 'frogtype-csp-meta',
     apply: 'build', // dev server needs inline HMR scripts
-    transformIndexHtml: (html, { bundle }) => ({
-      html: html.replace('<meta charset="UTF-8" />', `<meta charset="UTF-8" />\n    <meta http-equiv="Content-Security-Policy" content="${policy.meta}" />`),
-      // the header font is otherwise found only after the CSS has loaded and the header has rendered
-      tags: Object.keys(bundle ?? {})
-        .filter((file) => file.endsWith('.woff2'))
-        .map((file) => ({ tag: 'link', injectTo: 'head', attrs: { rel: 'preload', as: 'font', type: 'font/woff2', crossorigin: true, href: `/${file}` } })),
-    }),
+    transformIndexHtml: (html) =>
+      html.replace('<meta charset="UTF-8" />', `<meta charset="UTF-8" />\n    <meta http-equiv="Content-Security-Policy" content="${policy.meta}" />`),
   };
   // /api/players runs the Vercel function's code in dev and preview, so the app and e2e see the same extra rows.
   const playersApi: Connect.NextHandleFunction = (req, res, next) => {
