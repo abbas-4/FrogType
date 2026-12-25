@@ -134,7 +134,7 @@ export function SignInForm() {
           </Link>
         </div>
       </div>
-      {!remember && <p className="-mt-2 text-xs text-sub">You'll be signed out when you close this tab. Use this on shared computers.</p>}
+      {!remember && <p className="-mt-2 text-xs text-sub">You'll be signed out when you close this tab. Your test history stays in this browser until you clear its site data.</p>}
       {captcha.widget}
       <Button type="submit" disabled={busy} className="w-full">
         {busy ? 'Signing in…' : 'Sign in'}
@@ -272,6 +272,17 @@ export function SignUpForm({ initialUsername = '' }: { initialUsername?: string 
         />
       </div>
       {captcha.widget}
+      <p className="text-sm text-sub">
+        By creating an account you confirm you are at least 13 and agree to the{' '}
+        <Link to="/terms" target="_blank" className="text-brand underline underline-offset-2">
+          Terms<span className="sr-only"> (opens in a new tab)</span>
+        </Link>
+        . The{' '}
+        <Link to="/privacy" target="_blank" className="text-brand underline underline-offset-2">
+          Privacy page<span className="sr-only"> (opens in a new tab)</span>
+        </Link>{' '}
+        says what is stored and who can see it.
+      </p>
       <Button type="submit" disabled={busy} className="w-full">
         {busy ? 'Creating account…' : 'Create account'}
       </Button>

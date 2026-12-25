@@ -17,6 +17,7 @@ const PublicProfilePage = lazy(() => import('./pages/PublicProfilePage'));
 const SettingsPage = lazy(() => import('./pages/SettingsPage'));
 const NotFoundPage = lazy(() => import('./pages/NotFoundPage'));
 const AboutPage = lazy(() => import('./pages/AboutPage'));
+const LegalPage = lazy(() => import('./pages/LegalPage'));
 const ResetPasswordPage = lazy(() => import('./pages/ResetPasswordPage'));
 const AuthPage = lazy(() => import('./pages/AuthPage'));
 
@@ -41,6 +42,8 @@ export function App() {
             <Route path="u/:username" element={<PublicProfilePage />} />
             <Route path="settings" element={<SettingsPage />} />
             <Route path="about" element={<AboutPage />} />
+            <Route path="privacy" element={<LegalPage page="privacy" />} />
+            <Route path="terms" element={<LegalPage page="terms" />} />
             <Route path="reset-password" element={<ResetPasswordPage />} />
             <Route path="signin" element={<AuthPage mode="signin" />} />
             <Route path="signup" element={<AuthPage mode="signup" />} />

@@ -1,11 +1,12 @@
 import { defineConfig, loadEnv, type Connect, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 
 import { categories, keyFingers, lessons } from './src/domain/lessons.ts';
 import { aboutIntro, aboutLogo, aboutSections, aboutShots } from './src/domain/about.ts';
+import { privacy, terms } from './src/domain/legal.ts';
 import { lessonGuidance } from './src/domain/lessonGuidance.ts';
 import { dailyGuidance } from './src/domain/daily.ts';
 import { MARKER as LEADERBOARD_MARKER, respond as leaderboardsResponse, templateFor } from './api/leaderboards.ts';
@@ -14,7 +15,7 @@ import { respond as playersResponse } from './api/players.ts';
 const SITE = 'https://www.frogtype.me/';
 const HOME_TITLE = 'FrogType – Free Online Typing Test &amp; Practice';
 const HOME_DESCRIPTION =
-  'Practice typing, improve your WPM and accuracy, compete in daily typing challenges, and track your progress for free with FrogType.';
+  'Practice typing, improve your WPM and accuracy, take on daily typing challenges, and track your progress for free with FrogType.';
 
 const esc = (s: string) => s.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;');
 
@@ -26,7 +27,7 @@ const esc = (s: string) => s.replaceAll('&', '&amp;').replaceAll('"', '&quot;').
 const p = (text: string) => `<p>${esc(text)}</p>`;
 const a = (path: string, text: string) => `<a href="/${path}">${esc(text)}</a>`;
 const SITE_NAV = `<nav aria-label="Site"><ul class="flex flex-wrap gap-4">${(
-  [['', 'Typing test'], ['lessons', 'Lessons'], ['lessons/daily', 'Daily challenge'], ['leaderboards', 'Leaderboards'], ['about', 'About']] as const
+  [['', 'Typing test'], ['lessons', 'Lessons'], ['lessons/daily', 'Daily challenge'], ['leaderboards', 'Leaderboards'], ['about', 'About'], ['privacy', 'Privacy'], ['terms', 'Terms']] as const
 )
   .map(([path, text]) => `<li>${a(path, text)}</li>`)
   .join('')}</ul></nav>`;
@@ -36,6 +37,9 @@ const aboutSectionHtml = ({ title, paragraphs = [], features = [] }: (typeof abo
   `<section><h2>${esc(title)}</h2>${paragraphs.map(p).join('')}${
     features.length ? `<dl>${features.map(([name, text]) => `<dt>${esc(name)}</dt><dd>${esc(text)}</dd>`).join('')}</dl>` : ''
   }</section>`;
+
+const legalBody = ({ title, intro, updated, sections, links }: typeof privacy) =>
+  body(title, p(`Last updated ${updated}`) + p(intro) + sections.map(aboutSectionHtml).join('') + `<ul>${links.map(([text, href]) => `<li><a href="${href}">${esc(text)}</a></li>`).join('')}</ul>`);
 
 const ABOUT_TITLE = 'About FrogType – Free Minimalist Typing Test';
 const ABOUT_DESCRIPTION =
@@ -113,6 +117,18 @@ const SEO_PAGES = [
     body: ABOUT_BODY,
   },
   {
+    path: 'privacy',
+    title: 'Privacy – FrogType',
+    description: 'What FrogType stores about you, why, who can see it, how to download or delete it, and what stays in your browser when you type without an account.',
+    body: legalBody(privacy),
+  },
+  {
+    path: 'terms',
+    title: 'Terms – FrogType',
+    description: 'The rules for using FrogType: accounts, fair use, leaderboards, what happens to what you add, and what this free service does not promise.',
+    body: legalBody(terms),
+  },
+  {
     path: 'lessons/daily',
     title: 'Daily Typing Challenge – FrogType',
     description: 'A new typing challenge every day, the same for everyone. Take today’s free daily typing challenge on FrogType.',
@@ -166,6 +182,8 @@ FrogType runs in the browser. The pages below are also served as plain HTML, so 
 - [Daily typing challenge](${SITE}lessons/daily): a new challenge each day, the same for everyone
 - [Leaderboards](${SITE}leaderboards): top verified results from real players for each test mode, refreshed every few minutes
 - [About](${SITE}about): what FrogType is for and how it works
+- [Privacy](${SITE}privacy): what is stored, who can see it, and how to download or delete it
+- [Terms](${SITE}terms): the rules for using FrogType
 
 ## Lessons
 
@@ -233,6 +251,18 @@ function seoPages(): Plugin {
     },
   };
 }
+
+/** build.license covers bundled JavaScript only; add the font and the CSS that ship too. Linked from /terms. */
+const LICENSE_FILE = 'third-party-licenses.txt';
+const extraLicenses: Plugin = {
+  name: 'frogtype-extra-licenses',
+  apply: 'build',
+  writeBundle({ dir = 'dist' }) {
+    for (const [name, file] of [['Roboto Mono', 'src/assets/fonts/roboto-mono-LICENSE.txt'], ['tailwindcss', 'node_modules/tailwindcss/LICENSE']] as const) {
+      appendFileSync(join(dir, LICENSE_FILE), `\n## ${name}\n\n${readFileSync(file, 'utf8').trim()}\n`);
+    }
+  },
+};
 
 /** FT-09: one policy for the built page (meta tag, works on any host) and for `vite preview` (real headers, used by e2e). */
 function securityPolicy(supabaseUrl: string | undefined, captcha: boolean) {
@@ -314,7 +344,8 @@ export default defineConfig(({ mode }) => {
     },
   };
   return {
-    plugins: [react(), tailwindcss(), cspMeta, seoPages(), leaderboardsPreview],
+    plugins: [react(), tailwindcss(), cspMeta, seoPages(), extraLicenses, leaderboardsPreview],
+    build: { license: { fileName: LICENSE_FILE } },
     preview: { headers: policy.headers },
     test: {
       environment: 'jsdom',
