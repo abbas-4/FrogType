@@ -9,7 +9,7 @@
 
 FrogType is a minimalist typing trainer: a fast, distraction-free typing test, plus personalized lessons, progress tracking, achievements, daily challenges and optional online features (accounts, sync, leaderboards and friends).
 
-Everything core works offline in the browser. Online features turn on when you connect a Supabase project.
+The core features run in the browser without a backend. Online features turn on when you connect a Supabase project.
 
 ---
 
@@ -39,19 +39,19 @@ Requires Node 20+ (developed on Node 24).
 ## Features
 
 - **Typing test.** Time mode (15/30/60/120 s or custom, 5–600 s), words mode (10/25/50/100 or custom, 5–500), punctuation, numbers, difficulty (easy/normal/hard), English/Spanish/German word lists. Only the timer shows while typing, with WPM and accuracy in the results. A smooth caret, three-line scrolling, Tab to restart, Ctrl/Alt+Backspace to delete a word.
-- **Accurate metrics.** WPM counts the characters of correctly typed words plus their spaces (÷5 per minute). Raw counts every typed character. Accuracy is keystroke-based (corrected mistakes still count). Consistency is derived from the per-second raw WPM's coefficient of variation.
-- **Reliable timing.** `performance.now()`. The timer starts on the first keystroke, and time mode ends exactly at the limit even when the browser throttles timers. Hiding the tab mid-test resets the test instead of recording a misleading result. Tests that are too short, implausibly fast (>300 WPM), below 50% accuracy, mismatched with the timer, or mostly idle are marked invalid and never saved.
+- **Accurate metrics.** WPM counts the characters of correctly typed words plus their spaces (÷5 per minute). Raw counts every character left in your input, right or wrong. Accuracy is keystroke-based (corrected mistakes still count). Consistency is derived from the per-second raw WPM's coefficient of variation.
+- **Reliable timing.** `performance.now()`. The timer starts on the first keystroke, and time mode ends exactly at the limit even when the browser throttles timers. Hiding the tab mid-test resets the test instead of recording a misleading result. Tests that are too short, implausibly fast (>300 WPM), mismatched with the timer, or mostly idle are marked invalid and never saved.
 - **Results.** WPM, raw, accuracy, consistency, correct/incorrect/extra/missed characters, duration, mode, a WPM-over-time chart with error markers, XP earned, personal bests and achievements.
-- **Statistics.** Averages, bests, totals, streaks and improvement, with WPM, accuracy, daily activity, weekly, monthly and consistency charts. Filter by 7/30/90 days or all time. Every past test can be reopened.
-- **Progression.** Keyed XP ledger (never double-awarded) for tests, lessons, daily challenges, streaks and personal bests. Levels and 13 achievements.
-- **Lessons.** 23 lessons across 10 categories. Recommendations come from your real per-key error rates, problem letter pairs, and speed-vs-accuracy pattern, and only appear after at least 3 tests and 500 characters.
+- **Statistics.** Averages, bests, totals, streaks and improvement, with WPM, accuracy, daily activity, weekly, monthly and consistency charts. Filter by 7/30/90 days or all time. Past tests can be reopened.
+- **Progression.** Keyed XP ledger (never double-awarded) for tests, lessons, daily challenges, streaks and personal bests. Levels and 36 achievements, 7 of them secret.
+- **Lessons.** 104 lessons across 19 categories. Recommendations come from your per-key error rates and speed-vs-accuracy pattern, and only appear after at least 3 tests and 500 characters.
 - **Custom text.** A test mode for your own passages (saved locally). The daily challenge (the same passage for everyone on a UTC date) and a weak-key drill live on the Lessons page.
 - **Settings.** Three themes, font family and size, caret style, an optional Frog Cursor, sound, default mode, duration and word count, punctuation, numbers, difficulty, language, reduced motion, live WPM, and privacy. All persist.
 - **Accessibility.** Keyboard-first, visible focus rings, skip link, ARIA labels, live regions, `prefers-reduced-motion` plus a manual override, responsive down to phone width.
 
 ## Enabling online features (Supabase)
 
-Without configuration, Profile and Leaderboards say plainly that online features are off. No fake data is ever shown.
+Without configuration, Profile and Leaderboards say plainly that online features are off.
 
 1. Create a project at [supabase.com](https://supabase.com).
 2. Apply the schema, using either of these:
@@ -70,8 +70,8 @@ Without configuration, Profile and Leaderboards say plainly that online features
 
 - Accounts (optional; guests keep everything working locally): `/signup` with live validation, username availability, password rules, show/hide password and an email-confirmation screen with rate-limited resend; `/signin` with "Keep me signed in" (off = this tab only), unconfirmed-email recovery and password reset; a header account menu (Profile, Settings, Sign out); a notice when a session expires.
 - Profiles: username, built-in avatar, short bio, join date, level/XP, stats, earned achievements and recent activity. New accounts start with a public profile and a leaderboard listing; either can be turned off in Settings → Privacy.
-- Account settings (`/settings`): profile information, email change (both addresses confirm), password change (current password required; other devices signed out), privacy, data export, permanent deletion, sign out, and sign out + remove this browser's data.
-- **Safe migration.** On first sign-in, if this browser has tests that aren't in the account, FrogType *asks* before uploading. Uploading merges: tests are unioned by id, XP by key, and lesson bests take the max. Cloud data is never overwritten. Imported tests are stored but never ranked.
+- Account settings (`/settings`): profile information, email change (both addresses confirm), password change (current password required; other devices signed out), privacy, data export and permanent deletion.
+- **Safe migration.** On first sign-in, if this browser has tests that aren't in the account, FrogType *asks* before uploading. Only the tests are uploaded, unioned by id; guest XP, achievements and lesson results are merged into the account's copy in this browser. Cloud data is never overwritten. Imported tests are stored but never ranked.
 - Automatic sync of new tests. When offline or on errors, results stay queued locally and retry when the connection returns.
 - Global and friends leaderboards (time 15/30/60/120 and words 10/25/50/100, English).
 - Friend requests by username, public profiles (`/u/<username>`), and privacy toggles for profile visibility and leaderboard presence.
@@ -128,10 +128,16 @@ See [docs/security/SECURITY-AUDIT.md](docs/security/SECURITY-AUDIT.md) for the f
 - **Leaderboards rank only server-verified results.** The passage comes from the server and the server re-scores the keystroke log, so edited scores and replays don't rank. A bot or modified client that types the real passage with human-like timing still can; rankings are not proof of human typing.
 - **Lesson and daily-challenge rewards** are recorded server-side but marked unverified, because those passages are generated in the browser. Public profiles show verified XP and achievements only.
 - **Visibility is the user's choice.** New accounts start public and on leaderboards; Settings → Privacy turns either off immediately, enforced by the database, not just the UI.
-- **Each account has its own local storage** in the browser. Guest progress moves into an account only if you accept. Use **Sign out and remove my data from this browser** on shared machines.
+- **Each account has its own local storage** in the browser. Guest progress moves into an account only if you accept. Signing out leaves that account's history in the browser: on shared machines, clear the site's data in the browser.
 - Local data is not encrypted, and tampered local data only affects local stats.
 - The daily challenge uses the device clock's UTC date.
 - Some Android keyboards don't send reliable key events.
+
+## Privacy, terms and licences
+
+`src/domain/legal.ts` is the text of `/privacy` and `/terms`. It describes what the code does, so update it, and its date, whenever data collection, visibility, export, deletion or a third party changes.
+
+The code is under the [MIT License](LICENSE). The build writes the licences of everything it bundles to `third-party-licenses.txt`.
 
 ## Recommended improvements
 
@@ -140,4 +146,3 @@ See [docs/security/SECURITY-AUDIT.md](docs/security/SECURITY-AUDIT.md) for the f
 3. More languages and larger word lists; quote mode.
 4. Heatmap keyboard visualization of per-key error rates.
 5. PWA/offline install and background sync.
-6. CAPTCHA on sign-up and reset (see the security checklist).

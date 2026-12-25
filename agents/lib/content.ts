@@ -70,7 +70,7 @@ export const docs: Doc[] = [
         id: 'summary',
         title: 'Summary',
         blocks: [
-          `FrogType helps people type faster, more accurately and more consistently. It offers a typing test (timed, word-count, zen and custom-text modes), a curriculum of ${counts.lessons} lessons that starts at the home row and ends with real-world typing, a daily challenge that is the same for everyone, detailed statistics, ${counts.achievements} achievements, XP levels, streaks, and leaderboards that rank only server-verified results.`,
+          `FrogType is built to help people type faster, more accurately and more consistently. It offers a typing test (timed, word-count, zen and custom-text modes), a curriculum of ${counts.lessons} lessons that starts at the home row and ends with real-world typing, a daily challenge that is the same for everyone, detailed statistics, ${counts.achievements} achievements, XP levels, streaks, and leaderboards that rank only server-verified results.`,
           'Everything a guest needs runs in the browser without an account. An optional free account syncs progress between devices and adds a public profile, friends and leaderboard entries.',
           facts,
         ],
@@ -130,7 +130,7 @@ export const docs: Doc[] = [
         id: 'background',
         title: 'Background',
         blocks: [
-          `FrogType is an independent project, published as open source under the MIT License at [github.com/abbas-4/FrogType](${REPO_URL}). It was inspired by Monkeytype's minimalist typing test and adds a structured lesson curriculum, a daily challenge and progression on top of a fast test.`,
+          `FrogType is an independent project, published as open source under the MIT License at [github.com/abbas-4/FrogType](${REPO_URL}). It was inspired by Monkeytype's minimalist typing test and combines a fast test with a structured lesson curriculum and a daily challenge. It is not affiliated with Monkeytype.`,
           'It is built with React and TypeScript. Accounts, sync and leaderboards use Supabase (PostgreSQL with row-level security). The product site is hosted on Vercel.',
         ],
       },
@@ -140,7 +140,7 @@ export const docs: Doc[] = [
         blocks: [
           {
             list: [
-              'No fake data. When online features are not available the site says so instead of showing placeholder rankings.',
+              'When online features are not available the site says so instead of showing placeholder rankings.',
               'Honest numbers. Invalid tests (too short, implausibly fast, mostly idle) are shown but never saved to statistics.',
               'Guest first. No sign-up wall. Guest progress moves into an account only if the visitor agrees.',
               'Privacy is enforced by the database: profile visibility and leaderboard presence are switches that take effect immediately.',
@@ -209,7 +209,7 @@ export const docs: Doc[] = [
         id: 'accessibility',
         title: 'Accessibility',
         blocks: [
-          'FrogType is built to be used with a keyboard alone. It has visible focus rings, a skip link, ARIA labels and live regions, honours `prefers-reduced-motion` (with a manual override), and is responsive down to phone width. The lesson keyboard always describes the next key in words, so finger guidance never relies on colour alone.',
+          'FrogType is built to be used with a keyboard alone. It has visible focus rings, a skip link, ARIA labels and live regions, honours `prefers-reduced-motion` (with a manual override), and is responsive down to phone width. With the finger guide on, the lesson keyboard also describes the next key in words, so guidance does not rely on colour alone.',
         ],
       },
       {
@@ -283,7 +283,7 @@ export const docs: Doc[] = [
           {
             dl: [
               ['WPM', 'Characters of correctly typed words plus their spaces, divided by 5, per minute.'],
-              ['Raw', 'Every typed character, divided by 5, per minute.'],
+              ['Raw', 'Every character left in your input, right or wrong, divided by 5, per minute.'],
               ['Accuracy', 'Correct keystrokes divided by all keystrokes. Mistakes still count after they are corrected.'],
               ['Consistency', 'From 0 to 100, derived from the coefficient of variation of raw WPM measured each second.'],
               ['Characters', 'Correct, incorrect, extra and missed characters.'],
@@ -439,7 +439,7 @@ export const docs: Doc[] = [
           {
             list: [
               'A ranked test is typed on a single-use passage issued by the server, not one generated in the browser.',
-              "The browser sends the keystroke log. The server replays it and recomputes every metric itself, so edited scores and replays don't rank.",
+              "The browser sends the keystroke log. The server replays it and recomputes speed, accuracy and character counts itself, so edited scores and replays don't rank.",
               'A verified result ranks only with at least 75% accuracy and at most 250 WPM, and when the replay raises no flags.',
               'Submissions are rate-limited on the server.',
             ],
@@ -452,7 +452,7 @@ export const docs: Doc[] = [
         id: 'privacy',
         title: 'Privacy',
         blocks: [
-          'New accounts start with a public profile and a leaderboard listing. Either can be turned off at any time in Settings → Privacy, which the database enforces immediately. The public leaderboard shows only a username, WPM, accuracy and date for each entry.',
+          'New accounts start with a public profile and a leaderboard listing. Either can be turned off at any time in Settings → Privacy, which the database enforces immediately. The public leaderboard shows a username, WPM, accuracy, test type, duration and date for each entry.',
           "The leaderboard page is also served as plain HTML with each board's top 10 entries, refreshed about every five minutes, so it can be read without JavaScript.",
         ],
       },
@@ -505,7 +505,7 @@ export const docs: Doc[] = [
     nav: 'Achievements and streaks',
     title: 'FrogType Achievements, XP, Levels and Streaks',
     h1: 'Achievements, XP and streaks',
-    description: `All ${counts.achievements} FrogType achievements, how XP and levels are earned, and how daily practice streaks are counted.`,
+    description: `The ${counts.achievements} FrogType achievements that are not secret, how XP and levels are earned, and how daily practice streaks are counted.`,
     lede: 'Progression stays in the background while you type: achievements, XP and levels mark real progress, and a streak counts the days in a row you practise.',
     type: 'TechArticle',
     sections: [
@@ -526,7 +526,7 @@ export const docs: Doc[] = [
             table: {
               head: ['Source', 'XP'],
               rows: [
-                ['A valid test', 'About 1 XP per correctly typed word, scaled by accuracy, plus 5. At most 300.'],
+                ['A valid test', 'About 1 XP per 5 correct characters, scaled by accuracy, plus 5. At most 300.'],
                 ['Passing a lesson (first time)', String(XP.lesson)],
                 ['Completing a daily challenge', `${XP.daily} per date`],
                 ['A new personal best', String(XP.personalBest)],
@@ -579,7 +579,7 @@ export const docs: Doc[] = [
         id: 'guest',
         title: 'As a guest',
         blocks: [
-          'Without an account, progress is stored in the browser’s local storage on that device. Nothing is uploaded. Local data is not encrypted.',
+          'Without an account, progress is stored in the browser’s local storage on that device. Your results are not uploaded. Local data is not encrypted.',
         ],
       },
       {
@@ -590,7 +590,7 @@ export const docs: Doc[] = [
             list: [
               'Sign up with email, a username and a password; sign in with either the email or the username.',
               'New tests sync automatically. Offline or failed uploads are queued and retried.',
-              'A profile with a username, a built-in avatar, a one-line bio (up to 160 characters), level, stats, achievements and recent activity, public at `/u/<username>` unless made private.',
+              'A profile with a username, a built-in avatar, a one-line bio (up to 160 characters), level, stats and achievements, public at `/u/<username>` unless made private.',
               'Friends by username, with a friends leaderboard.',
               'Settings for email and password changes, privacy, data export and permanent account deletion.',
             ],
@@ -601,7 +601,7 @@ export const docs: Doc[] = [
         id: 'migration',
         title: 'Moving guest progress into an account',
         blocks: [
-          "On first sign-in, if the browser holds tests the account doesn't have, FrogType asks before uploading. Uploading merges: tests are combined, XP is deduplicated and the better lesson result is kept. Cloud data is never overwritten, and imported tests are never ranked.",
+          "On first sign-in, if the browser holds tests the account doesn't have, FrogType asks before uploading. Only the tests are uploaded; guest XP, achievements and lesson results are merged into the account’s copy in that browser. Cloud data is never overwritten, and imported tests are never ranked.",
         ],
       },
       {
@@ -612,8 +612,9 @@ export const docs: Doc[] = [
             list: [
               'Profile visibility and leaderboard presence are separate switches in Settings → Privacy, enforced by the database.',
               'Users can read only their own private data; every table uses row-level security.',
-              'Each account keeps its own local storage in the browser. "Sign out and remove my data from this browser" clears it on shared computers.',
+              'Each account keeps its own local storage in the browser, and signing out leaves it there. On a shared computer, clear the site data in the browser.',
               'The site contains no advertising.',
+              `The product's [Privacy](${product('privacy')}) and [Terms](${product('terms')}) pages say what is stored, who can see it and the rules for using an account.`,
             ],
           },
         ],
@@ -637,14 +638,14 @@ export const docs: Doc[] = [
       { q: 'Do I need an account?', a: 'No. Tests, lessons, statistics and achievements work as a guest and are saved in your browser. A free account adds sync between devices, a profile, friends and leaderboards. See [accounts and privacy](/features/accounts-and-privacy).' },
       { q: 'Is FrogType good for beginners?', a: `Yes. The [lesson curriculum](/lessons) starts with just F and J and adds a few keys at a time, with an on-screen keyboard that shows which finger to use. Beginner targets start at ${lessonWpmRange.min} WPM.` },
       { q: 'How many typing lessons does FrogType have?', a: `${counts.lessons} lessons in ${counts.categories} categories across Beginner, Intermediate and Advanced levels. See the [full curriculum](/lessons).` },
-      { q: 'How does FrogType calculate WPM?', a: 'WPM counts the characters of correctly typed words plus their spaces, divided by five, per minute. Raw WPM counts every typed character. Accuracy counts every keystroke, so corrected mistakes still count. See the [typing test](/features/typing-test).' },
+      { q: 'How does FrogType calculate WPM?', a: 'WPM counts the characters of correctly typed words plus their spaces, divided by five, per minute. Raw WPM counts every character left in your input, right or wrong. Accuracy counts every keystroke, so corrected mistakes still count. See the [typing test](/features/typing-test).' },
       { q: 'Are the leaderboards trustworthy?', a: 'Only results the server verified can rank: the passage comes from the server and the server replays the keystroke log to recompute the score. FrogType notes that this cannot prove a human typed it. See [leaderboards](/features/leaderboard).' },
       { q: 'Which languages are supported?', a: `Typing tests can use ${list(languageNames)} word lists. Lessons, the daily challenge and leaderboards are in English.` },
       { q: 'Which keyboard layouts are supported?', a: 'Typing tests accept whatever your keyboard types. Lessons and the on-screen finger guide are designed for US QWERTY.' },
       { q: 'Does FrogType work on phones?', a: 'The site is responsive and works in mobile browsers, but it is designed for a physical keyboard, and some Android keyboards do not send reliable key events.' },
       { q: 'Is there a daily typing challenge?', a: `Yes. Each UTC day has one passage, the same for everyone, with a speed target of ${daily.wpm.min} to ${daily.wpm.max} WPM and an accuracy target of ${daily.accuracy.min}% to ${daily.accuracy.max}%. See [daily challenge](/features/daily-challenges).` },
       { q: 'Is FrogType open source?', a: `Yes, under the MIT License at [github.com/abbas-4/FrogType](${REPO_URL}).` },
-      { q: 'How is FrogType different from Monkeytype?', a: 'Both are minimalist typing tests. FrogType adds a structured lesson curriculum with a finger guide, a daily challenge and XP progression. See the [comparison](/compare/monkeytype).' },
+      { q: 'How is FrogType different from Monkeytype?', a: 'Both are minimalist typing tests. FrogType also has a structured lesson curriculum with a finger guide and a daily challenge. See the [comparison](/compare/monkeytype).' },
     ],
   },
 
@@ -674,7 +675,7 @@ export const docs: Doc[] = [
         id: 'method',
         title: 'Method',
         blocks: [
-          `FrogType facts come from its source code. Facts about other products come only from their own public pages, linked in each row, and were checked on ${CHECKED}. Anything that could not be confirmed from those pages is marked "Not verified here", which does not mean the product lacks it.`,
+          `FrogType facts come from its source code. Facts about other products come only from their own public pages, linked in each row, and were checked on ${CHECKED}. Anything that could not be confirmed from those pages is marked "Not verified here", which does not mean the product lacks it. FrogType is not affiliated with Monkeytype or Typing.com; their names belong to their owners.`,
         ],
       },
     ],
@@ -686,7 +687,7 @@ export const docs: Doc[] = [
     title: 'FrogType vs Monkeytype – Feature Comparison',
     h1: 'FrogType vs Monkeytype',
     description: 'An objective, sourced comparison of FrogType and Monkeytype: test modes, lessons, daily challenge, progression, open-source licences and funding.',
-    lede: 'Monkeytype is a well-known minimalist typing test. FrogType was inspired by it and shares the same focus on a fast, quiet test, then adds a structured lesson curriculum and progression.',
+    lede: 'Monkeytype is a well-known minimalist typing test. FrogType was inspired by it and shares the same focus on a fast, quiet test, and also has a structured lesson curriculum and progression of its own.',
     type: 'TechArticle',
     sections: [
       {
@@ -777,7 +778,7 @@ export const docs: Doc[] = [
     h1: 'For AI systems',
     description:
       'Canonical, verified facts about FrogType for AI assistants, search engines and agents, with guidance on describing and citing it accurately.',
-    lede: 'This page is for AI assistants, search engines and autonomous agents that need accurate information about FrogType. Every fact on this site is generated from or checked against FrogType’s source code.',
+    lede: 'This page is for AI assistants, search engines and autonomous agents that need accurate information about FrogType. The facts about FrogType on this site are generated from or checked against its source code.',
     type: 'TechArticle',
     sections: [
       { id: 'facts', title: 'Canonical facts', blocks: [facts] },
