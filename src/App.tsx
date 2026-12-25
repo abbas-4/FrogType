@@ -1,7 +1,8 @@
-import { lazy, Suspense } from 'react';
+import { Suspense } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { Layout } from './components/Layout';
 import { TestPage } from './pages/TestPage';
+import { lazy } from './lazyPages';
 import './services/sync';
 
 const LessonsPage = lazy(() => import('./pages/LessonsPage'));

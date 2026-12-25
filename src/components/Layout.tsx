@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
-import { NavLink, Outlet, useLocation } from 'react-router-dom';
+import { Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { NavLink, Outlet, useLocation, useNavigationType } from 'react-router-dom';
 import { Heart, Info, LogOut, Menu, Settings as SettingsIcon, User, X } from 'lucide-react';
 import { FrogIcon, Logo } from './Logo';
 import { BarsIcon, StairsIcon } from './navIcons';
@@ -15,6 +15,7 @@ import { levelFromXp, totalXp } from '../domain/progression';
 import { DONATION_URL } from '../domain/donation';
 import { achievementById, xpFor as achievementXp } from '../domain/achievements';
 import { refreshAchievements } from '../services/achievements';
+import { LoadError } from './LoadError';
 import { PadBadge } from './LilyPad';
 import { BRANCH_COLOR } from './achievementStyle';
 
@@ -36,7 +37,6 @@ export function Layout() {
   const onTest = location.pathname === '/'; // the test page has smaller tabs, a borderless footer, and hides both while typing
   const level = levelFromXp(totalXp(progress.xp));
   const levelLabel = `Level ${level.level}, ${level.into} of ${level.needed} XP to next level`;
-  const [migrating, setMigrating] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const authReady = auth.ready || !isSupabaseConfigured;
   const guest = isSupabaseConfigured && auth.ready && !auth.user;
@@ -63,6 +63,17 @@ export function Layout() {
       document.removeEventListener('pointerdown', onPointer);
     };
   }, [menuOpen]);
+
+  // Opening another page starts at its top under its own title (Back keeps the browser's restored position; #hash pages scroll themselves).
+  const navigation = useNavigationType();
+  const lastPath = useRef(location.pathname);
+  useLayoutEffect(() => {
+    if (lastPath.current === location.pathname) return;
+    lastPath.current = location.pathname;
+    const heading = document.querySelector('#main h1')?.textContent;
+    document.title = heading ? `${heading} – FrogType` : 'FrogType';
+    if (navigation !== 'POP' && !location.hash) document.documentElement.scrollTop = 0;
+  }, [location, navigation]);
 
   // new achievement rules may already be met by history this device holds
   useEffect(() => refreshAchievements(), []);
@@ -220,15 +231,10 @@ export function Layout() {
           <div className="mt-3 flex gap-2">
             <button
               type="button"
-              disabled={migrating}
-              onClick={async () => {
-                setMigrating(true);
-                await acceptMigration();
-                setMigrating(false);
-              }}
-              className="rounded-lg bg-brand px-3 py-1.5 text-sm font-medium text-bg hover:bg-brand-hover disabled:opacity-50"
+              onClick={() => void acceptMigration()}
+              className="rounded-lg bg-brand px-3 py-1.5 text-sm font-medium text-bg hover:bg-brand-hover"
             >
-              {migrating ? 'Importing…' : 'Import to my account'}
+              Import to my account
             </button>
             <button type="button" onClick={() => void declineMigration()} className="rounded-lg bg-surface-2 px-3 py-1.5 text-sm text-text">
               Keep as guest data
@@ -243,9 +249,13 @@ export function Layout() {
       )}
 
       {/* a page whose root has data-fill can grow to the footer (the achievement map does) */}
-      <main id="main" key={location.pathname} className="flex-1 animate-fade-in pb-12 has-[>[data-fill]]:flex has-[>[data-fill]]:flex-col">
-        <Outlet />
-      </main>
+      <LoadError path={location.pathname}>
+        <Suspense fallback={<div className="flex-1" />}>
+          <main id="main" key={location.pathname} className="flex-1 animate-fade-in pb-12 has-[>[data-fill]]:flex has-[>[data-fill]]:flex-col">
+            <Outlet />
+          </main>
+        </Suspense>
+      </LoadError>
 
       <footer className={`flex flex-wrap items-center justify-between gap-x-6 gap-y-2 text-xs text-sub ${onTest ? 'focus-hide pt-2 pb-8 lg:px-2' : 'border-t border-surface py-4'}`}>
         <nav aria-label="Footer">
@@ -281,7 +291,7 @@ export function Layout() {
         </nav>
         <div className="flex flex-wrap gap-x-4 gap-y-1">
           <span>FrogType — Type faster. Get better.</span>
-          <span>{sync.status === 'offline' ? 'offline' : auth.user ? (sync.status === 'syncing' ? 'syncing…' : 'synced') : 'local progress'}</span>
+          <span>{sync.status === 'offline' ? 'offline' : auth.user ? (sync.status === 'syncing' ? 'syncing…' : sync.message ? 'not synced yet' : 'synced') : 'local progress'}</span>
         </div>
       </footer>
 

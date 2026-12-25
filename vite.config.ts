@@ -78,6 +78,7 @@ const HOME_BODY = body(
 const SEO_PAGES = [
   {
     path: 'lessons',
+    component: 'LessonsPage',
     title: 'Typing Lessons – FrogType',
     description:
       'Free typing lessons from the home row to speed training. Learn finger placement, build accuracy and take the daily typing challenge on FrogType.',
@@ -97,6 +98,7 @@ const SEO_PAGES = [
   },
   {
     path: 'leaderboards',
+    component: 'LeaderboardsPage',
     title: 'Typing Leaderboards – FrogType',
     description: 'See the fastest typists on FrogType’s timed typing test leaderboards and compare your WPM with friends.',
     body: body(
@@ -108,12 +110,14 @@ const SEO_PAGES = [
   },
   {
     path: 'about',
+    component: 'AboutPage',
     title: ABOUT_TITLE,
     description: ABOUT_DESCRIPTION,
     body: ABOUT_BODY,
   },
   {
     path: 'lessons/daily',
+    component: 'DailyChallengePage',
     title: 'Daily Typing Challenge – FrogType',
     description: 'A new typing challenge every day, the same for everyone. Take today’s free daily typing challenge on FrogType.',
     body: body(
@@ -131,6 +135,7 @@ const SEO_PAGES = [
     const [prev, next] = [lessons[i - 1], lessons[i + 1]];
     return {
       path: `lessons/${l.id}`,
+      component: 'LessonPlayerPage',
       title: esc(`${l.title} (${category.title}) – Typing Lesson – FrogType`),
       description: esc(`${l.title} (${category.title}): ${l.description} Free typing lesson on FrogType: reach ${l.targetWpm} WPM at ${l.targetAccuracy}% accuracy.`),
       body: body(
@@ -184,7 +189,17 @@ function seoPages(): Plugin {
   return {
     name: 'frogtype-seo-pages',
     apply: 'build',
-    writeBundle({ dir = 'dist' }) {
+    writeBundle({ dir = 'dist' }, bundle) {
+      // A page's own chunk is otherwise found only after the entry has loaded and run; naming it in the HTML fetches both at once.
+      const preloads = (page: string, html: string) => {
+        const chunks = Object.values(bundle).filter((c) => c.type === 'chunk');
+        const chunk = chunks.find((c) => c.facadeModuleId?.endsWith(`/src/pages/${page}.tsx`));
+        if (!chunk) throw new Error(`frogtype-seo-pages: no chunk for ${page}`);
+        return [chunk.fileName, ...chunk.imports]
+          .filter((file) => !html.includes(file))
+          .map((file) => `  <link rel="modulepreload" crossorigin href="/${file}">\n  `)
+          .join('');
+      };
       const html = readFileSync(join(dir, 'index.html'), 'utf8');
       const root = '<div id="root"></div>';
       const withBody = (page: string, inner: string) => page.replace(root, () => `<div id="root">${inner}</div>`);
@@ -203,6 +218,7 @@ function seoPages(): Plugin {
           if (!out.includes(from)) throw new Error(`frogtype-seo-pages: "${from}" not found in index.html`);
           out = out.replaceAll(from, to);
         }
+        if (page.component) out = out.replace('</head>', () => `${preloads(page.component, html)}</head>`);
         if (page.path === 'about') out = out.replace('</head>', () => `  <script type="application/ld+json">${JSON.stringify(ABOUT_JSON_LD)}</script>\n  </head>`);
         // /leaderboards is served by api/leaderboards.ts, which reads its page from outside the output folder (see templateFor)
         const file = page.path === 'leaderboards' ? templateFor(dir) : join(dir, page.path, 'index.html');
@@ -279,8 +295,13 @@ export default defineConfig(({ mode }) => {
   const cspMeta: Plugin = {
     name: 'frogtype-csp-meta',
     apply: 'build', // dev server needs inline HMR scripts
-    transformIndexHtml: (html) =>
-      html.replace('<meta charset="UTF-8" />', `<meta charset="UTF-8" />\n    <meta http-equiv="Content-Security-Policy" content="${policy.meta}" />`),
+    transformIndexHtml: (html, { bundle }) => ({
+      html: html.replace('<meta charset="UTF-8" />', `<meta charset="UTF-8" />\n    <meta http-equiv="Content-Security-Policy" content="${policy.meta}" />`),
+      // the header font is otherwise found only after the CSS has loaded and the header has rendered
+      tags: Object.keys(bundle ?? {})
+        .filter((file) => file.endsWith('.woff2'))
+        .map((file) => ({ tag: 'link', injectTo: 'head', attrs: { rel: 'preload', as: 'font', type: 'font/woff2', crossorigin: true, href: `/${file}` } })),
+    }),
   };
   // /api/players runs the Vercel function's code in dev and preview, so the app and e2e see the same extra rows.
   const playersApi: Connect.NextHandleFunction = (req, res, next) => {
@@ -316,9 +337,13 @@ export default defineConfig(({ mode }) => {
   return {
     plugins: [react(), tailwindcss(), cspMeta, seoPages(), leaderboardsPreview],
     preview: { headers: policy.headers },
+    resolve: {
+      alias: Object.fromEntries(['realtime-js', 'storage-js'].map((name) => [`@supabase/${name}`, resolve(import.meta.dirname, 'src/services/supabaseUnused.ts')])),
+    },
     test: {
       environment: 'jsdom',
       setupFiles: ['./tests/setup.ts'],
+      server: { deps: { inline: ['@supabase/supabase-js'] } }, // so tests get the aliases above, like the build
       include: ['tests/**/*.test.{ts,tsx}'],
       // Unit tests run offline even when a developer's .env.local points at a real project.
       env: { VITE_SUPABASE_URL: '', VITE_SUPABASE_ANON_KEY: '', VITE_TURNSTILE_SITE_KEY: '', VITE_DONATION_URL: '' },
