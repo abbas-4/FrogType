@@ -160,7 +160,7 @@ describe('password change (reauth -> update -> sign out others)', () => {
 
     const next = 'Changed-Passw0rd-9';
     expect((await u.c.auth.signInWithPassword({ email: u.email, password: PASSWORD })).error).toBeNull();
-    expect((await u.c.auth.updateUser({ password: next })).error).toBeNull();
+    expect((await u.c.auth.updateUser({ password: next, current_password: PASSWORD })).error).toBeNull();
     expect((await u.c.auth.signOut({ scope: 'others' })).error).toBeNull();
 
     expect((await second.auth.refreshSession()).error).not.toBeNull();

@@ -134,7 +134,7 @@ export function SignInForm() {
           </Link>
         </div>
       </div>
-      {!remember && <p className="-mt-2 text-xs text-sub">You'll be signed out when you close this tab. Use this on shared computers.</p>}
+      {!remember && <p className="-mt-2 text-xs text-sub">You'll be signed out when you close this tab. On a shared computer, use Sign out when you finish: it also removes your synced history from this browser.</p>}
       {captcha.widget}
       <Button type="submit" disabled={busy} className="w-full">
         {busy ? 'Signing in…' : 'Sign in'}

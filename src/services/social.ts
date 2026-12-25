@@ -1,7 +1,9 @@
-import { chooseSessionPersistence, errorMessage, requireClient, setRememberSession } from './supabase';
+import { chooseSessionPersistence, errorMessage, isTabOnlySession, requireClient, setRememberSession } from './supabase';
 import { pushToast } from '../state/toasts';
 import { BIO_MAX, isAvatar, normalizeBio, type AvatarKey } from '../domain/avatars';
 import { expectSignOut } from '../state/signOutIntent';
+import { progressOwner } from '../state/store';
+import { loadProgress, removeProgress } from '../persistence/storage';
 
 export interface LeaderboardRow {
   rank: number;
@@ -223,23 +225,31 @@ export async function signIn(login: string, password: string, remember = true, c
   throw new Error(SIGN_IN_FAILED);
 }
 
-/** Signs out of this browser. Local progress stays (namespaced to the account) unless the user removes it in Settings. */
 export async function signOutWithToast() {
   try {
-    await signOut();
-    pushToast('Signed out', 'Your synced progress is safe. Tests you take now are saved in this browser as a guest.');
+    const everywhere = await signOut();
+    pushToast('Signed out', everywhere ? 'Your synced progress is safe. Tests you take now are saved in this browser as a guest.' : 'We could not reach the server, so your other devices may still be signed in.');
   } catch (e) {
     pushToast('Sign out failed', errorMessage(e));
   }
 }
 
-export async function signOut() {
-  const cancel = expectSignOut();
-  const { error } = await requireClient().auth.signOut();
-  if (error) {
-    cancel(); // still signed in: a later, real session end must be reported
-    throw error;
+/**
+ * Signs out every device, or only this browser when the server cannot be reached (returns false): someone leaving a
+ * shared computer must never stay signed in. A tab-only session also takes its local progress with it, unless this
+ * browser holds something the account does not have (unsynced tests, saved custom texts).
+ */
+export async function signOut(): Promise<boolean> {
+  const { auth } = requireClient();
+  const owner = isTabOnlySession() ? progressOwner() : null;
+  expectSignOut();
+  const { error } = await auth.signOut();
+  if (error) await auth.signOut({ scope: 'local' });
+  if (owner) {
+    const p = loadProgress(owner);
+    if (p.cloud && !p.pendingSync.length && !p.customTexts.length) removeProgress(owner);
   }
+  return !error;
 }
 
 /**
@@ -264,7 +274,8 @@ export async function changeEmail(currentEmail: string, password: string, newEma
   if (next.toLowerCase() === currentEmail.toLowerCase()) throw new Error('That is already your email address.');
   await reauthenticate(currentEmail, password, captchaToken);
   const { error } = await requireClient().auth.updateUser({ email: next }, { emailRedirectTo: `${window.location.origin}/settings` });
-  if (error) throw authError(error);
+  // Same answer as for a free address, so the form never confirms that an email is registered (like signUp).
+  if (error && error.code !== 'email_exists') throw authError(error);
 }
 
 /** Re-checks the current password, sets the new one, then signs out every other session. */
@@ -273,7 +284,7 @@ export async function changePassword(email: string, current: string, next: strin
   if (bad) throw new Error(bad);
   if (next === current) throw new Error('Choose a password different from your current one.');
   await reauthenticate(email, current, captchaToken);
-  await updatePassword(next);
+  await updatePassword(next, current);
 }
 
 export const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -285,12 +296,15 @@ export async function resetPassword(email: string, captchaToken?: string) {
   // other errors are swallowed on purpose: reporting them would reveal which emails have accounts
 }
 
-/** Sets a new password for the current (recovery) session, then signs out every other session. */
-export async function updatePassword(password: string) {
+/**
+ * Sets a new password, then signs out every other session. `current` is required by the server
+ * (require_current_password) except in a recovery session, which proved ownership by email.
+ */
+export async function updatePassword(password: string, current?: string) {
   const bad = passwordProblem(password);
   if (bad) throw new Error(bad);
   const c = requireClient();
-  const { error } = await c.auth.updateUser({ password });
+  const { error } = await c.auth.updateUser(current === undefined ? { password } : { password, current_password: current });
   if (error) throw authError(error);
   await c.auth.signOut({ scope: 'others' });
 }

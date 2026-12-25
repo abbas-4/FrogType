@@ -13,12 +13,17 @@ import { AVATARS } from '../src/domain/avatars';
 import SettingsPage from '../src/pages/SettingsPage';
 import { applyIdentity, authStore, expectSignOut, loadProfile, type Profile } from '../src/state/auth';
 import { takeExpectedSignOut } from '../src/state/signOutIntent';
-import { updateProfile } from '../src/services/social';
+import { signOut, updateProfile } from '../src/services/social';
+import { emptyProgress, progressKey, saveProgress } from '../src/persistence/storage';
+import type { Progress } from '../src/types';
 
 const h = vi.hoisted(() => ({
   updates: [] as { table: string; patch: unknown; id: unknown }[],
   updateError: null as null | { code?: string; message: string },
   signOuts: 0,
+  signOutScopes: [] as unknown[],
+  signOutError: null as null | { message: string },
+  tabOnly: false,
   /** The signed-in user's stored profiles row (null: none). Updates merge into it; selects return it. */
   row: null as null | Record<string, unknown>,
   selectError: null as null | { message: string },
@@ -29,9 +34,10 @@ vi.mock('../src/services/supabase', () => {
     auth: {
       onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } }),
       getSession: async () => ({ data: { session: null } }),
-      signOut: async () => {
+      signOut: async (opts?: { scope?: string }) => {
         h.signOuts++;
-        return { error: null };
+        h.signOutScopes.push(opts?.scope);
+        return { error: opts?.scope === 'local' ? null : h.signOutError };
       },
     },
     from: (table: string) => ({
@@ -55,6 +61,7 @@ vi.mock('../src/services/supabase', () => {
     errorMessage: (e: unknown) => (e instanceof Error ? e.message : String(e)),
     rememberSession: () => true,
     setRememberSession: () => {},
+    isTabOnlySession: () => h.tabOnly,
     landingAuth: { path: '/', hadCode: false, error: null, message: null },
   };
 });
@@ -72,6 +79,9 @@ beforeEach(() => {
   h.updates = [];
   h.updateError = null;
   h.signOuts = 0;
+  h.signOutScopes = [];
+  h.signOutError = null;
+  h.tabOnly = false;
   h.row = null;
   h.selectError = null;
   takeExpectedSignOut(); // no intent left over from an earlier test
@@ -144,6 +154,32 @@ describe('AccountMenu', () => {
     await waitFor(() => expect(h.signOuts).toBe(1));
     applyIdentity(null, 'SIGNED_OUT');
     expect(authStore.get().sessionEnded).toBe(false);
+  });
+});
+
+describe('leaving a shared computer', () => {
+  const synced: Progress = { ...emptyProgress(), cloud: { tests: 1, ms: 15_000, achievements: {} } };
+  const leave = async (p: Progress, tabOnly: boolean) => {
+    signInAlice();
+    saveProgress(p, A);
+    h.tabOnly = tabOnly;
+    await signOut();
+    return localStorage.getItem(progressKey(A)) !== null;
+  };
+  beforeEach(() => localStorage.clear());
+
+  it('offline, sign-out still ends the session in this browser', async () => {
+    h.signOutError = { message: 'Failed to fetch' };
+    expect(await signOut()).toBe(false);
+    expect(h.signOutScopes).toEqual([undefined, 'local']);
+  });
+  it('a tab-only session takes its synced history with it; a remembered one leaves it', async () => {
+    expect(await leave(synced, true)).toBe(false);
+    expect(await leave(synced, false)).toBe(true);
+  });
+  it('never removes what the account does not hold', async () => {
+    expect(await leave({ ...synced, customTexts: [{ id: 'c', title: 't', text: 'mine' }] }, true)).toBe(true);
+    expect(await leave(emptyProgress(), true)).toBe(true); // never synced
   });
 });
 
