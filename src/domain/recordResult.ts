@@ -125,7 +125,7 @@ export interface ReconcileOutcome {
 export function reconcileAchievements(progress: Progress, now: Date): ReconcileOutcome {
   const at = now.toISOString();
   const streaks = calcStreaks(activityDays(progress.history), localDay(now));
-  const unlocked = newlyUnlocked({ progress, currentStreak: streaks.current, longestStreak: streaks.longest });
+  const unlocked = newlyUnlocked({ progress, longestStreak: streaks.longest });
   const achievements = unlocked.length ? { ...progress.achievements, ...Object.fromEntries(unlocked.map((a) => [a.id, at])) } : progress.achievements;
   const txs = Object.keys(achievements).flatMap((id) => {
     const a = achievementById(id);

@@ -3,12 +3,17 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { engineReducer, finalStats, initEngine, invalidReason, type EngineAction } from '../src/engine/core';
 import { categories, keyFingers, lessons } from '../src/domain/lessons';
+import { lessonIds } from '../src/domain/lessonIds';
 import { keyForChar } from '../src/domain/keyboard';
 import { lessonGuidance } from '../src/domain/lessonGuidance';
 
 const byId = (a: { id: string }, b: { id: string }) => a.id.localeCompare(b.id);
 
 describe('lesson curriculum', () => {
+  it('lessonIds lists exactly the lessons, in order', () => {
+    expect(lessonIds).toEqual(lessons.map((l) => l.id));
+  });
+
   it('has unique ids and every lesson in a known category', () => {
     expect(new Set(lessons.map((l) => l.id)).size).toBe(lessons.length);
     for (const l of lessons) expect(categories.map((c) => c.id), l.id).toContain(l.category);

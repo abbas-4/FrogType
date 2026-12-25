@@ -15,12 +15,9 @@ export interface Analysis {
   enoughData: boolean;
   testsAnalyzed: number;
   charsAnalyzed: number;
-  overallErrorRate: number;
   weakKeys: WeakKey[];
-  weakBigrams: { bigram: string; errors: number }[];
   avgWpm: number;
   avgAccuracy: number;
-  pattern: 'accuracy' | 'speed' | 'balanced' | null;
   recommendations: { lesson: Lesson; reason: string }[];
 }
 
@@ -28,7 +25,6 @@ export interface Analysis {
 export function analyze(history: TestResult[]): Analysis {
   const recent = history.filter((t) => t.valid).slice(-50);
   const agg: Record<string, [number, number]> = {};
-  const bigrams: Record<string, number> = {};
   let chars = 0;
   let errs = 0;
   for (const t of recent) {
@@ -39,7 +35,6 @@ export function analyze(history: TestResult[]): Analysis {
       chars += a;
       errs += e;
     }
-    for (const [b, n] of Object.entries(t.bigramErrors)) bigrams[b.toLowerCase()] = (bigrams[b.toLowerCase()] ?? 0) + n;
   }
   const avgWpm = recent.length ? recent.reduce((a, t) => a + t.wpm, 0) / recent.length : 0;
   const avgAccuracy = recent.length ? recent.reduce((a, t) => a + t.accuracy, 0) / recent.length : 0;
@@ -50,12 +45,9 @@ export function analyze(history: TestResult[]): Analysis {
     enoughData,
     testsAnalyzed: recent.length,
     charsAnalyzed: chars,
-    overallErrorRate,
     weakKeys: [],
-    weakBigrams: [],
     avgWpm,
     avgAccuracy,
-    pattern: null,
     recommendations: [],
   };
   if (!enoughData) return base;
@@ -67,13 +59,6 @@ export function analyze(history: TestResult[]): Analysis {
     .filter((k) => k.errorRate >= threshold)
     .sort((a, b) => b.errorRate - a.errorRate)
     .slice(0, 6);
-  const weakBigrams = Object.entries(bigrams)
-    .filter(([, n]) => n >= 3)
-    .sort((a, b) => b[1] - a[1])
-    .slice(0, 6)
-    .map(([bigram, errors]) => ({ bigram: bigram.replace(' ', '␣'), errors }));
-
-  const pattern = avgAccuracy < 92 ? 'accuracy' : avgAccuracy >= 96 ? 'speed' : 'balanced';
 
   const recs: { lesson: Lesson; reason: string }[] = [];
   const add = (lesson: Lesson | undefined, reason: string) => {
@@ -90,9 +75,9 @@ export function analyze(history: TestResult[]): Analysis {
       add(l, `Trains ${hit.join(', ')} — your highest-error keys.`);
     }
   }
-  if (pattern === 'accuracy') add(lessons.find((l) => l.id === 'accuracy-1'), `Your average accuracy is ${avgAccuracy.toFixed(1)}%. Slowing down will raise your real speed.`);
-  if (pattern === 'speed') add(lessons.find((l) => l.id === 'speed-1'), `Accuracy is strong (${avgAccuracy.toFixed(1)}%). You can push the tempo.`);
-  return { ...base, weakKeys, weakBigrams, pattern, recommendations: recs };
+  if (avgAccuracy < 92) add(lessons.find((l) => l.id === 'accuracy-1'), `Your average accuracy is ${avgAccuracy.toFixed(1)}%. Slowing down will raise your real speed.`);
+  if (avgAccuracy >= 96) add(lessons.find((l) => l.id === 'speed-1'), `Accuracy is strong (${avgAccuracy.toFixed(1)}%). You can push the tempo.`);
+  return { ...base, weakKeys, recommendations: recs };
 }
 
 /** Builds a drill text from words containing the user's weak keys. */

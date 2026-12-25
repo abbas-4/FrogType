@@ -149,7 +149,7 @@ const cases: Record<string, Case> = {
   },
 };
 
-const ctx = (progress: Progress, longest = 0): AchievementContext => ({ progress, currentStreak: longest, longestStreak: longest });
+const ctx = (progress: Progress, longest = 0): AchievementContext => ({ progress, longestStreak: longest });
 
 describe('achievement catalogue', () => {
   it('has 25–36 achievements with unique ids, titles, icons and map labels, including secrets', () => {

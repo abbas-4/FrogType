@@ -45,18 +45,16 @@ export function summarize(tests: TestResult[], allHistory: TestResult[], now: Da
 
 /** One row per calendar day in range (including empty days) for the activity chart. */
 export function dailyActivity(tests: TestResult[], now: Date, days: number) {
-  const byDay = new Map<string, { tests: number; minutes: number }>();
+  const byDay = new Map<string, number>();
   for (const t of tests) {
     const d = localDay(t.createdAt);
-    const cur = byDay.get(d) ?? { tests: 0, minutes: 0 };
-    byDay.set(d, { tests: cur.tests + 1, minutes: cur.minutes + t.durationMs / 60000 });
+    byDay.set(d, (byDay.get(d) ?? 0) + 1);
   }
   const today = localDay(now);
   const out = [];
   for (let i = days - 1; i >= 0; i--) {
     const d = addDays(today, -i);
-    const v = byDay.get(d) ?? { tests: 0, minutes: 0 };
-    out.push({ day: d.slice(5), tests: v.tests, minutes: Math.round(v.minutes * 10) / 10 });
+    out.push({ day: d.slice(5), tests: byDay.get(d) ?? 0 });
   }
   return out;
 }
@@ -70,22 +68,17 @@ function isoWeek(d: Date): string {
   return `${x.getUTCFullYear()}-W${String(week).padStart(2, '0')}`;
 }
 
-/** Average wpm/accuracy grouped by ISO week or calendar month. */
+/** Average wpm grouped by ISO week or calendar month. */
 export function groupProgress(tests: TestResult[], by: 'week' | 'month') {
-  const groups = new Map<string, TestResult[]>();
+  const groups = new Map<string, number[]>();
   for (const t of tests) {
     const d = new Date(t.createdAt);
     const k = by === 'week' ? isoWeek(d) : localDay(d).slice(0, 7);
-    groups.set(k, [...(groups.get(k) ?? []), t]);
+    groups.set(k, [...(groups.get(k) ?? []), t.wpm]);
   }
   return [...groups.entries()]
     .sort(([a], [b]) => a.localeCompare(b))
-    .map(([period, ts]) => ({
-      period,
-      wpm: Math.round(avg(ts.map((t) => t.wpm)) * 10) / 10,
-      accuracy: Math.round(avg(ts.map((t) => t.accuracy)) * 10) / 10,
-      tests: ts.length,
-    }));
+    .map(([period, wpms]) => ({ period, wpm: Math.round(avg(wpms) * 10) / 10 }));
 }
 
 export function formatDuration(ms: number): string {
