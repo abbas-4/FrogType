@@ -1,17 +1,8 @@
-import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
+import { Section, TextSections } from '../components/TextSections';
 import { PageTitle } from '../components/ui';
 import { aboutIntro, aboutLogo, aboutSections, aboutShots } from '../domain/about';
 import { DONATION_URL } from '../domain/donation';
-
-function Section({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <section className="mt-10">
-      <h2 className="text-sm font-medium tracking-wide text-brand">{title}</h2>
-      <div className="mt-3 space-y-3 leading-relaxed text-sub">{children}</div>
-    </section>
-  );
-}
 
 export default function AboutPage() {
   return (
@@ -40,21 +31,7 @@ export default function AboutPage() {
         </ul>
       </Section>
 
-      {aboutSections.map(({ title, paragraphs, features }) => (
-        <Section key={title} title={title}>
-          {paragraphs?.map((t) => <p key={t}>{t}</p>)}
-          {features && (
-            <dl className="grid gap-x-8 gap-y-4 sm:grid-cols-2">
-              {features.map(([name, text]) => (
-                <div key={name}>
-                  <dt className="text-text">{name}</dt>
-                  <dd className="mt-1 text-sm">{text}</dd>
-                </div>
-              ))}
-            </dl>
-          )}
-        </Section>
-      ))}
+      <TextSections sections={aboutSections} />
 
       <p className="mt-12 border-t border-surface pt-6 text-sm text-sub">
         FrogType is free to use.

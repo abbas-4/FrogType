@@ -72,7 +72,7 @@ export default function LeaderboardsPage() {
       <PageTitle>Leaderboards</PageTitle>
       {!isSupabaseConfigured ? (
         <Notice>
-          Leaderboards need online features. This installation has no Supabase project configured, so no rankings are shown (and none are faked). See the README to
+          Leaderboards need online features. This installation has no Supabase project configured, so no rankings are shown. See the README to
           enable them.
         </Notice>
       ) : (

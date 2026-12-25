@@ -19,6 +19,8 @@
     { "source": "/lessons", "destination": "/lessons/index.html" },
     { "source": "/leaderboards", "destination": "/api/leaderboards" },
     { "source": "/about", "destination": "/about/index.html" },
+    { "source": "/privacy", "destination": "/privacy/index.html" },
+    { "source": "/terms", "destination": "/terms/index.html" },
     { "source": "/lessons/drill", "destination": "/app.html" },
     { "source": "/lessons/:id", "destination": "/lessons/:id/index.html" },
     { "source": "/history/:id", "destination": "/app.html" },

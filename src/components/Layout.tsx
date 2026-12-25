@@ -215,7 +215,7 @@ export function Layout() {
           <p className="mt-1 text-sm text-sub">
             {sync.migrationOffer} test{sync.migrationOffer === 1 ? ' was' : 's were'} recorded here while signed out. Only accept if they are yours: they move into this
             account (and leave guest mode). Nothing already in your account is replaced, and tests are never uploaded twice. Imported tests stay in your history as
-            unverified and never count toward leaderboards, XP or public achievements. Nothing is uploaded unless you choose to.
+            unverified and never count toward leaderboards or your public profile. Nothing is uploaded unless you choose to.
           </p>
           <div className="mt-3 flex gap-2">
             <button
@@ -262,6 +262,16 @@ export function Layout() {
               <NavLink to="/about" className={({ isActive }) => footerLink(isActive)}>
                 <Info size={12} aria-hidden="true" className="transition-colors group-hover:text-brand" />
                 About
+              </NavLink>
+            </li>
+            <li>
+              <NavLink to="/privacy" className={({ isActive }) => footerLink(isActive)}>
+                Privacy
+              </NavLink>
+            </li>
+            <li>
+              <NavLink to="/terms" className={({ isActive }) => footerLink(isActive)}>
+                Terms
               </NavLink>
             </li>
             {/* the header has no account dropdown for guests */}

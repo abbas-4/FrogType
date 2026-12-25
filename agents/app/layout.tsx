@@ -2,7 +2,7 @@ import type { Metadata, Viewport } from 'next';
 import Link from 'next/link';
 import { Logo } from '@/components/Logo';
 import { docs, navGroups } from '@/lib/content';
-import { PRODUCT_URL, REPO_URL, SITE_NAME, SITE_URL } from '@/lib/site';
+import { PRODUCT_URL, REPO_URL, SITE_NAME, SITE_URL, product } from '@/lib/site';
 import './globals.css';
 
 export const metadata: Metadata = {
@@ -93,6 +93,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             <a href={REPO_URL} className="hover:text-text">
               Source (MIT)
             </a>
+            <a href={product('privacy')} className="hover:text-text">Privacy</a>
+            <a href={product('terms')} className="hover:text-text">Terms</a>
+            <a href="/third-party-licenses.txt" className="hover:text-text">Third-party licences</a>
             <a href="/sitemap.xml" className="hover:text-text">Sitemap</a>
             <a href="/llms-full.txt" className="hover:text-text">llms-full.txt</a>
           </div>
