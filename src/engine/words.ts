@@ -48,9 +48,18 @@ export function generateSeededWords(count: number, opts: WordOptions, seed: numb
   return generateWords(count, opts, createRng(seed));
 }
 
-/** Splits user-provided text into words; collapses whitespace and strips control chars. */
+/**
+ * Splits user-provided text into words; collapses whitespace and strips control chars. Typographic quotes, dashes and
+ * ellipses (text pasted from Word or the web) become the characters a keyboard types; invisible ones are dropped.
+ */
 export function textToWords(text: string): string[] {
   return text
+    .normalize('NFC')
+    .replace(/[\u00ad\u200b\u2060\ufeff]/g, '')
+    .replace(/[‘’‚‛′]/g, "'")
+    .replace(/[“”„‟″]/g, '"')
+    .replace(/[‐‑‒–—―−]/g, '-')
+    .replaceAll('…', '...')
     // eslint-disable-next-line no-control-regex
     .replace(/[\u0000-\u001f\u007f]/g, ' ')
     .split(/\s+/)

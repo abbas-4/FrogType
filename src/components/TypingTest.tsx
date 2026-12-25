@@ -31,7 +31,6 @@ interface Props {
   resultOverlay?: (r: TestResult) => ReactNode;
   /** results "Next" action; defaults to a fresh test from the same source */
   onNext?: () => void;
-  autoFocus?: boolean;
   /** chrome centred above the words (e.g. language picker); hidden while typing */
   toolbar?: ReactNode;
   /** on-screen keyboard with finger guidance below the words (lessons) */
@@ -46,9 +45,10 @@ const fontStacks = {
   serif: 'ui-serif, Georgia, Cambria, "Times New Roman", serif',
 };
 
-export function TypingTest({ source, sourceKey, meta, onComplete, resultExtra, resultOverlay, onNext, autoFocus = true, toolbar, keyboard = false, wide = false }: Props) {
+export function TypingTest({ source, sourceKey, meta, onComplete, resultExtra, resultOverlay, onNext, toolbar, keyboard = false, wide = false }: Props) {
   const settings = useSettings();
-  const t = useTypingTest(source, sourceKey);
+  const showLive = settings.showLiveWpm && !wide;
+  const t = useTypingTest(source, sourceKey, showLive);
   const { state, live, running, finished, challengeId, consumeChallenge } = t;
   const inputRef = useRef<HTMLInputElement>(null);
   const wordsRef = useRef<HTMLDivElement>(null);
@@ -56,7 +56,8 @@ export function TypingTest({ source, sourceKey, meta, onComplete, resultExtra, r
   const [focused, setFocused] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [stored, setResult] = useState<{ key: string; r: TestResult; outcome: RecordOutcome | null } | null>(null);
-  // A result belongs to the source it was produced from; switching source hides it without an effect.
+  // A result belongs to the source it was produced from; switching source drops it, so switching back starts a fresh test.
+  if (stored && stored.key !== sourceKey) setResult(null);
   const result = stored?.key === sourceKey ? stored : null;
   const settingsRef = useRef(settings);
   useEffect(() => {
@@ -83,9 +84,15 @@ export function TypingTest({ source, sourceKey, meta, onComplete, resultExtra, r
     [t, focus],
   );
 
+  useEffect(() => focus(), [focus]);
+
+  // Words re-wrap when the window changes size: render again so the layout effect below moves the caret with them.
+  const [, setResized] = useState(0);
   useEffect(() => {
-    if (autoFocus) focus();
-  }, [autoFocus, focus]);
+    const onResize = () => setResized((n) => n + 1);
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
 
   // Focus mode: while typing, `.focus-hide` chrome (nav, mode bar, hints) fades out; Esc/blur, finish, restart or unmount bring it back.
   const focusMode = running && focused;
@@ -203,6 +210,8 @@ export function TypingTest({ source, sourceKey, meta, onComplete, resultExtra, r
   // shortcut: mobile/IME input arrives here via the input event; backspace on some Android keyboards is not detected.
   const onInput = (e: React.FormEvent<HTMLInputElement>) => {
     const v = e.currentTarget.value;
+    // A dead key (´ then a) shows its accent first: wait for the letter, or for the end of the composition.
+    if ((e.nativeEvent as InputEvent).isComposing && /^[´`^¨~ˆ˜]$/.test(v)) return;
     e.currentTarget.value = '';
     for (const ch of v) {
       if (ch === ' ') t.space();
@@ -276,7 +285,7 @@ export function TypingTest({ source, sourceKey, meta, onComplete, resultExtra, r
       <div className={`relative ${wide ? 'mb-3 md:mb-5' : 'mb-3'} flex h-8 items-end gap-6 text-xl tabular-nums text-brand`} aria-live="off">
         {toolbar && <div className="focus-hide absolute bottom-0 left-1/2 z-10 -translate-x-1/2 text-base">{toolbar}</div>}
         <span data-testid="progress">{progressLabel}</span>
-        {settings.showLiveWpm && running && !wide && (
+        {showLive && running && (
           <>
             <span className="text-sub" data-testid="live-wpm">{Math.round(live.wpm)} wpm</span>
             <span className="text-sub">{Math.floor(live.accuracy)}%</span>
@@ -300,6 +309,8 @@ export function TypingTest({ source, sourceKey, meta, onComplete, resultExtra, r
           className="absolute h-px w-px opacity-0"
           onKeyDown={onKeyDown}
           onInput={onInput}
+          onCompositionEnd={onInput}
+          onPaste={(e) => e.preventDefault()}
           onFocus={() => setFocused(true)}
           onBlur={() => setFocused(false)}
         />
