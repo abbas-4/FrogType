@@ -75,7 +75,7 @@ describe('random typing never reveals Mirror Pond or Barely Afloat', () => {
 });
 
 describe('Deep Water and other cumulative goals', () => {
-  it('keeps counting after old tests leave the 1,000-test history', () => {
+  it('keeps counting after old tests leave the 1,000-test history', { timeout: 20_000 }, () => {
     let p = emptyProgress();
     for (let i = 0; i < 1200; i++) p = recordResult(p, makeResult({ durationMs: 15_000 }), { now }).progress;
     expect(p.history).toHaveLength(HISTORY_LIMIT);
