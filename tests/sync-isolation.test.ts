@@ -10,6 +10,8 @@ const h = vi.hoisted(() => ({
   uploads: [] as { id: string; token: string }[],
   imports: [] as { ids: string[]; token: string }[],
   gate: null as null | Promise<void>,
+  refuse: '',
+  since: [] as (string | undefined)[],
 }));
 
 vi.mock('../src/services/supabase', () => {
@@ -36,6 +38,7 @@ vi.mock('../src/services/cloud', async (importOriginal) => {
     submitTest: vi.fn(async (t: TestResult, api: { token: string }) => {
       h.uploads.push({ id: t.id, token: api.token });
       if (h.gate) await h.gate;
+      if (h.refuse === t.id) throw Object.assign(new Error('invalid char_stats'), { code: 'P0001' });
       return { accepted: true, duplicate: false, ranked: false, verified: false, flags: [] };
     }),
     importTests: vi.fn(async (tests: TestResult[], api: { token: string }) => {
@@ -43,7 +46,10 @@ vi.mock('../src/services/cloud', async (importOriginal) => {
       return tests.length;
     }),
     syncProgress: vi.fn(async () => {}),
-    pullCloud: vi.fn(async () => ({ tests: [], xp: [], achievements: {}, lessons: {}, daily: {} })),
+    pullCloud: vi.fn(async (_uid: string, _api: unknown, since?: string) => {
+      h.since.push(since);
+      return { tests: [], xp: [], achievements: {}, lessons: {}, daily: {}, server: { tests: 0, ms: 0, achievements: {} } };
+    }),
   };
 });
 
@@ -75,6 +81,8 @@ beforeEach(() => {
   h.uploads = [];
   h.imports = [];
   h.gate = null;
+  h.refuse = '';
+  h.since = [];
   setOnline(true);
 });
 
@@ -143,6 +151,45 @@ describe('two accounts in one browser', () => {
     expect(m.progressStore.get().history).toEqual([]); // B's view untouched
     expect(loadProgress(B)).toEqual(emptyProgress());
     expect(loadProgress(A).pendingSync).toEqual(['a1', 'a2']); // kept for A (server dedupes a1 by id)
+  });
+
+  it('uploads a test finished while a sync is running, and downloads the full history only once', async () => {
+    const m = await load();
+    m.signIn(A);
+    await m.syncNow();
+    let release!: () => void;
+    h.gate = new Promise((r) => (release = r));
+    m.saveResult(makeResult({ id: 'first' }));
+    await vi.waitFor(() => expect(h.uploads).toHaveLength(1));
+    m.saveResult(makeResult({ id: 'second' }));
+    release();
+    await vi.waitFor(() => expect(loadProgress(A).pendingSync).toEqual([]));
+    expect(h.uploads.map((u) => u.id)).toEqual(['first', 'second']);
+    await vi.waitFor(() => expect(h.since).toHaveLength(3));
+    expect(h.since.map(Boolean)).toEqual([false, true, true]);
+    m.progressStore.set(emptyProgress()); // "Clear local data": the history must come back
+    m.saveResult(makeResult({ id: 'third' }));
+    await vi.waitFor(() => expect(h.since).toHaveLength(4));
+    expect(h.since[3]).toBeUndefined();
+  });
+
+  it('a test the server refuses stays queued without blocking the ones behind it', async () => {
+    saveProgress({ ...emptyProgress(), history: [makeResult({ id: 'bad' }), makeResult({ id: 'good' })], pendingSync: ['bad', 'good'] }, A);
+    const m = await load();
+    m.signIn(A);
+    h.refuse = 'bad';
+    await m.syncNow();
+    expect(loadProgress(A).pendingSync).toEqual(['bad']);
+    expect(m.getSyncState().status).toBe('idle');
+  });
+
+  it('keeps the import offer when there is no usable session', async () => {
+    saveProgress({ ...emptyProgress(), history: [makeResult({ id: 'g1' })] }, null);
+    const m = await load();
+    m.signIn(A);
+    h.session = null;
+    await m.acceptMigration();
+    expect(m.getSyncState()).toMatchObject({ status: 'idle', migrationOffer: 1 });
   });
 
   it('only moves guest data into an account after explicit consent', async () => {

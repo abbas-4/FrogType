@@ -48,7 +48,8 @@ export default function LeaderboardsPage() {
   const auth = useAuth();
   const [scope, setScope] = useState<'global' | 'friends'>('global');
   const [board, setBoard] = useState<Board>('time-60');
-  const queryKey = `${scope}:${board}:${auth.user?.id ?? ''}`;
+  const [friendsChanged, setFriendsChanged] = useState(0); // the friends board depends on who is a friend
+  const queryKey = `${scope}:${board}:${auth.user?.id ?? ''}:${scope === 'friends' ? friendsChanged : ''}`;
   const [data, setData] = useState<{ key: string; rows: LeaderboardRow[] | null; err: string | null }>({ key: '', rows: null, err: null });
   const loaded = data.key === queryKey;
   const rows = loaded ? data.rows : null;
@@ -136,15 +137,15 @@ export default function LeaderboardsPage() {
               )}
             </section>
           )}
-          {auth.user && <FriendsPanel />}
+          {auth.user && <FriendsPanel onChange={() => setFriendsChanged((n) => n + 1)} />}
         </>
       )}
     </div>
   );
 }
 
-function FriendsPanel() {
-  const [friends, setFriends] = useState<Friend[]>([]);
+function FriendsPanel({ onChange }: { onChange: () => void }) {
+  const [friends, setFriends] = useState<Friend[] | null>(null);
   const [name, setName] = useState('');
   const [msg, setMsg] = useState<{ text: string; tone: 'info' | 'warn' } | null>(null);
 
@@ -156,7 +157,11 @@ function FriendsPanel() {
   const act = async (fn: () => Promise<void>, ok?: string) => {
     try {
       await fn();
-      if (ok) setMsg({ text: ok, tone: 'info' });
+      if (ok) {
+        setMsg({ text: ok, tone: 'info' });
+        setName('');
+      }
+      onChange();
       await refresh();
     } catch (e) {
       setMsg({ text: errorMessage(e), tone: 'warn' });
@@ -170,7 +175,7 @@ function FriendsPanel() {
         className="flex max-w-md gap-2"
         onSubmit={(e) => {
           e.preventDefault();
-          void act(() => sendFriendRequest(name), `If ${name} exists, they will see your request.`).then(() => setName(''));
+          void act(() => sendFriendRequest(name), `If ${name} exists, they will see your request.`);
         }}
       >
         <label htmlFor="friend-name" className="sr-only">Friend's username</label>
@@ -188,7 +193,7 @@ function FriendsPanel() {
         <Button type="submit"><UserPlus size={16} aria-hidden="true" /> Add</Button>
       </form>
       {msg && <div className="mt-3 max-w-md"><Notice tone={msg.tone}>{msg.text}</Notice></div>}
-      {friends.length === 0 ? (
+      {friends === null ? null : friends.length === 0 ? (
         <p className="mt-4 text-sm text-sub">No friends yet. Add someone by username to see how you compare.</p>
       ) : (
         <ul className="-mx-2 mt-4 text-sm">

@@ -88,11 +88,24 @@ async function beginRun(user: User): Promise<Run | null> {
 }
 
 const isRateLimit = (e: unknown) => /rate limited/i.test(errorMessage(e));
+/** The server read this test and refused it (P0001 = its own `raise exception`); trying the next one still makes sense. */
+const isRefused = (e: unknown) => (e as { code?: unknown } | null)?.code === 'P0001' && !/rate limited|limit reached/i.test(errorMessage(e));
 
-/** Uploads this account's queued tests, refreshes server-derived progression and merges the cloud copy. Safe to call repeatedly. */
-export async function syncNow(): Promise<void> {
+/** A sync was asked for while one was running: its test may have missed that run's queue, so run once more. */
+let again = false;
+
+/**
+ * Uploads this account's queued tests, refreshes server-derived progression and merges the cloud copy. Safe to call
+ * repeatedly. `recentOnly` (after each finished test) downloads only tests the server received since the last sync, not
+ * the whole history again while the next test is being typed.
+ */
+export async function syncNow(recentOnly = false): Promise<void> {
   const user = authStore.get().user;
-  if (!supabase || !user || runningGen === generation) return;
+  if (!supabase || !user) return;
+  if (runningGen === generation) {
+    again = true;
+    return;
+  }
   if (typeof navigator !== 'undefined' && !navigator.onLine) return set({ status: 'offline', message: 'Offline — results are saved locally and will sync later.' });
   runningGen = generation;
   const myGen = generation;
@@ -103,7 +116,13 @@ export async function syncNow(): Promise<void> {
     for (const id of [...progressStore.get().pendingSync]) {
       if (!run.current()) return;
       const t = progressStore.get().history.find((h) => h.id === id);
-      const out = t ? await submitTest(t, run.api) : null;
+      let out = null;
+      try {
+        if (t) out = await submitTest(t, run.api);
+      } catch (e) {
+        if (!isRefused(e)) throw e;
+        continue; // stays queued on this device, but never blocks the tests behind it
+      }
       if (!run.current()) return; // never write one account's result into another account's local store
       // persist per item so a later failure never re-submits tests that already landed
       progressStore.set((cur) => ({
@@ -114,7 +133,9 @@ export async function syncNow(): Promise<void> {
     }
     await syncProgress(run.api);
     if (!run.current()) return;
-    const cloud = await pullCloud(run.uid, run.api);
+    // an hour of overlap absorbs a wrong device clock; no cloud copy here (local data was cleared) needs the full history
+    const since = recentOnly && state.lastSyncAt && progressStore.get().cloud ? new Date(Date.parse(state.lastSyncAt) - 3_600_000).toISOString() : undefined;
+    const cloud = await pullCloud(run.uid, run.api, since);
     if (!run.current()) return;
     const onServer = new Set(cloud.tests.map((t) => t.id));
     // a test whose upload landed but whose reply was lost is already on the server: never count it as still waiting
@@ -131,6 +152,10 @@ export async function syncNow(): Promise<void> {
     if (isRateLimit(e)) setTimeout(() => void syncNow(), 65_000);
   } finally {
     if (runningGen === myGen) runningGen = -1;
+    if (again) {
+      again = false;
+      void syncNow(true);
+    }
   }
 }
 
@@ -155,7 +180,14 @@ export async function acceptMigration(): Promise<void> {
   set({ status: 'syncing', migrationOffer: null });
   try {
     const run = await beginRun(user);
-    if (!run) return;
+    if (!run) {
+      // no usable session right now (offline with an expired token): keep the offer instead of "syncing…" forever
+      if (authStore.get().user?.id === user.id) {
+        set({ status: 'idle' });
+        refreshOffer(user.id);
+      }
+      return;
+    }
     const guest = loadProgress(null);
     await importTests(guest.history.filter((t) => t.valid), run.api);
     if (!run.current()) return;
