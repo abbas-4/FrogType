@@ -212,6 +212,24 @@ test('keyboard users can reach every page', async ({ page }) => {
   }
 });
 
+test('the top tabs keep their size on every page and the bubble slides to the clicked one', async ({ page }) => {
+  await page.goto('/');
+  const nav = page.getByRole('navigation', { name: 'Main' });
+  const bubble = page.getByTestId('nav-bubble');
+  await page.evaluate(() => document.fonts.ready);
+  const size = () => nav.evaluate((el: HTMLElement) => [el.offsetWidth, el.offsetHeight]);
+  const before = await size();
+  for (const name of ['Leaderboards', 'Lessons', 'Test']) {
+    const slid = bubble.evaluate((el) => new Promise((done) => el.addEventListener('transitionrun', () => done(true), { once: true })));
+    await nav.getByRole('link', { name }).click();
+    expect(await slid).toBe(true);
+    await expect
+      .poll(async () => Math.abs((await bubble.boundingBox())!.x - (await nav.getByRole('link', { name }).boundingBox())!.x))
+      .toBeLessThan(1);
+    expect(await size()).toEqual(before);
+  }
+});
+
 test('the header loads its own Roboto Mono, and nothing outside the header uses it', async ({ page }) => {
   await page.goto('/');
   await expect(page.getByTestId('words')).toBeVisible();
