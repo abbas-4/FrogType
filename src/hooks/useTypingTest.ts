@@ -17,6 +17,8 @@ export type WordSource =
   | { kind: 'zen' };
 
 const BATCH = 60;
+/** The server accepts a challenge for the test's length plus 15 minutes: replace an unused one before that, or the test silently can't rank. */
+const CHALLENGE_REFRESH_MS = 14 * 60_000;
 
 function initialWords(src: WordSource, rng: () => number): { words: string[]; limit: Limit } {
   if (src.kind === 'zen') return { words: [''], limit: { kind: 'zen' } };
@@ -29,14 +31,14 @@ function initialWords(src: WordSource, rng: () => number): { words: string[]; li
  * Owns one typing test. `sourceKey` must change whenever the source changes (mode, options, text).
  * Timing uses performance.now(); the timer starts on the first keystroke.
  */
-export function useTypingTest(source: WordSource, sourceKey: string) {
+export function useTypingTest(source: WordSource, sourceKey: string, showLive: boolean) {
   const rngRef = useRef(createRng(randomSeed()));
   const sourceRef = useRef(source);
   const [state, dispatch] = useReducer(engineReducer, source, (src) => {
     const { words, limit } = initialWords(src, createRng(randomSeed()));
     return initEngine(words, limit);
   });
-  const [tickLive, setLive] = useState<LiveStats>({ wpm: 0, raw: 0, accuracy: 100, elapsedMs: 0 });
+  const [tickLive, setLive] = useState<LiveStats>({ wpm: 0, accuracy: 100, elapsedMs: 0 });
   const live = useMemo(() => (state.finishedAt !== null ? liveStats(state, state.finishedAt) : tickLive), [state, tickLive]);
   const stateRef = useRef(state);
   useEffect(() => {
@@ -61,6 +63,12 @@ export function useTypingTest(source: WordSource, sourceKey: string) {
       () => {},
     );
   }, []);
+  const waiting = state.challengeId !== null && state.startedAt === null;
+  useEffect(() => {
+    if (!waiting) return;
+    const id = window.setTimeout(requestChallenge, CHALLENGE_REFRESH_MS);
+    return () => window.clearTimeout(id);
+  }, [waiting, state.challengeId, requestChallenge]);
   /** A challenge is single-use: call once its result has been recorded. */
   const consumeChallenge = useCallback(() => {
     challengeUsed.current = true;
@@ -78,34 +86,38 @@ export function useTypingTest(source: WordSource, sourceKey: string) {
       dispatch({ type: 'reset', words, limit });
       requestChallenge();
     }
-    setLive({ wpm: 0, raw: 0, accuracy: 100, elapsedMs: 0 });
+    setLive({ wpm: 0, accuracy: 100, elapsedMs: 0 });
   }, [requestChallenge]);
 
+  // New source -> new test. Ranking becoming available for the same source (the session was restored after load) only
+  // asks for a challenge, so a test already being typed is never wiped.
+  const rankable = source.kind === 'generated' && source.challenge !== undefined;
+  const lastKey = useRef(sourceKey);
   useEffect(() => {
-    requestChallenge();
-  }, [requestChallenge]);
-
-  // New source -> new test.
-  const firstKey = useRef(sourceKey);
-  useEffect(() => {
-    if (firstKey.current === sourceKey) return;
-    firstKey.current = sourceKey;
+    if (lastKey.current === sourceKey) return requestChallenge();
+    lastKey.current = sourceKey;
     restart(false);
-  }, [sourceKey, restart]);
+  }, [sourceKey, rankable, restart, requestChallenge]);
 
   const running = state.startedAt !== null && state.finishedAt === null;
 
-  // Timer: 100ms poll for sampling/timeout; live stats refresh every 250ms to avoid per-key re-render cost.
+  // Timer: 100ms poll for sampling/timeout. `live` re-renders the test, so it moves only as often as what is on screen:
+  // every 200ms while wpm is shown, otherwise once a second for the countdown.
   useEffect(() => {
     if (!running) return;
     let n = 0;
+    let shownSecond = -1;
     const id = window.setInterval(() => {
       const now = performance.now();
       dispatch({ type: 'tick', now });
-      if (n++ % 2 === 0) setLive(liveStats(stateRef.current, now));
+      const second = Math.floor((now - stateRef.current.startedAt!) / 1000);
+      if (showLive ? n++ % 2 === 0 : second !== shownSecond) {
+        shownSecond = second;
+        setLive(liveStats(stateRef.current, now));
+      }
     }, 100);
     return () => window.clearInterval(id);
-  }, [running]);
+  }, [running, showLive]);
 
   // Time mode: keep enough words ahead of the cursor.
   useEffect(() => {

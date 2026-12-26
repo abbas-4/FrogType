@@ -195,6 +195,9 @@ function step(s: EngineState, a: EngineAction): EngineState {
     }
     case 'backspace': {
       if (s.finishedAt !== null) return s;
+      if (s.limit.kind === 'time' && s.startedAt !== null && a.now !== undefined && a.now - s.startedAt >= s.limit.seconds * 1000) {
+        return finish(s, s.startedAt + s.limit.seconds * 1000);
+      }
       const input = s.inputs[s.wordIndex] ?? '';
       const inputs = s.inputs.slice();
       const keylog = s.startedAt === null ? s.keylog : log(s, a.word ? KEY_DELETE_WORD : KEY_BACKSPACE, a.now, s.startedAt);
@@ -216,19 +219,17 @@ function step(s: EngineState, a: EngineAction): EngineState {
 
 export interface LiveStats {
   wpm: number;
-  raw: number;
   accuracy: number;
   elapsedMs: number;
 }
 
 export function liveStats(s: EngineState, now: number): LiveStats {
-  if (s.startedAt === null) return { wpm: 0, raw: 0, accuracy: 100, elapsedMs: 0 };
+  if (s.startedAt === null) return { wpm: 0, accuracy: 100, elapsedMs: 0 };
   const end = s.finishedAt ?? now;
   const elapsedMs = Math.max(0, end - s.startedAt);
   const c = countChars(s.words, s.inputs, s.wordIndex, true);
   return {
     wpm: elapsedMs < 500 ? 0 : calcWpm(c.wpmChars, elapsedMs),
-    raw: elapsedMs < 500 ? 0 : calcWpm(c.rawChars, elapsedMs),
     accuracy: s.keystrokes ? calcAccuracy(s.correctKeystrokes, s.keystrokes) : 100,
     elapsedMs,
   };

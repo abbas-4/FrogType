@@ -83,15 +83,14 @@ export async function submitTest(t: TestResult, client: SupabaseClient = require
 export interface Challenge {
   id: string;
   words: string[];
-  expiresAt: string;
 }
 
 /** FT-01: asks the server for a single-use passage. Only standard English boards can be ranked. */
 export async function issueChallenge(mode: 'time' | 'words', mode2: number): Promise<Challenge> {
   const { data, error } = await requireClient().rpc('issue_challenge', { p_mode: mode, p_mode2: mode2 });
   if (error) throw error;
-  const d = data as { id: string; words: string[]; expires_at: string };
-  return { id: d.id, words: d.words, expiresAt: d.expires_at };
+  const d = data as Challenge;
+  return { id: d.id, words: d.words };
 }
 
 /** Bulk import of pre-account local history. Imported tests are stored but never ranked. Idempotent by id. */
@@ -122,23 +121,37 @@ export interface CloudSnapshot {
   server?: CloudProgress;
 }
 
-export async function pullCloud(userId: string, c: SupabaseClient = requireClient()): Promise<CloudSnapshot> {
+/** Reads every row of one user's table: the API answers with at most 1000 rows (supabase/config.toml max_rows). */
+async function allRows<T>(c: SupabaseClient, table: string, columns: string, userId: string, order: string): Promise<T[]> {
+  const rows: T[] = [];
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await c.from(table).select(columns).eq('user_id', userId).order(order).range(from, from + 999);
+    if (error) throw error;
+    rows.push(...((data ?? []) as T[]));
+    if (!data || data.length < 1000) return rows;
+  }
+}
+
+/** `since`: only tests the server received after this time (the merge keeps everything already here); omit for the full history. */
+export async function pullCloud(userId: string, c: SupabaseClient = requireClient(), since?: string): Promise<CloudSnapshot> {
+  let recent = c.from('typing_tests').select('*').eq('user_id', userId);
+  if (since) recent = recent.gte('submitted_at', since);
   const [tests, xp, ach, les, daily, totals] = await Promise.all([
-    c.from('typing_tests').select('*').eq('user_id', userId).order('created_at', { ascending: false }).limit(1000),
-    c.from('xp_transactions').select('key, amount, reason, created_at').eq('user_id', userId).limit(5000),
+    recent.order('created_at', { ascending: false }).limit(1000),
+    allRows<{ key: string; amount: number; reason: string; created_at: string }>(c, 'xp_transactions', 'key, amount, reason, created_at', userId, 'key'),
     c.from('user_achievements').select('achievement_id, unlocked_at, verified').eq('user_id', userId),
     c.from('lesson_progress').select('*').eq('user_id', userId),
     c.from('challenge_submissions').select('challenge_date, best_wpm, best_accuracy, completed').eq('user_id', userId),
     c.rpc('practice_totals'),
   ]);
-  for (const r of [tests, xp, ach, les, daily]) if (r.error) throw r.error;
+  for (const r of [tests, ach, les, daily]) if (r.error) throw r.error;
   // A server without migration 20261216 has no practice_totals (PostgREST: PGRST202). Sync must not depend on it:
   // totals of 0 make practiceTotals fall back to this device's own count. Any other error still fails the sync.
   if (totals.error && totals.error.code !== 'PGRST202') throw totals.error;
   const t = (totals.error ? {} : (totals.data ?? {})) as { tests?: number; ms?: number };
   return {
     tests: (tests.data as Row[]).map(fromRow).filter((t): t is TestResult => t !== null).reverse(),
-    xp: (xp.data ?? []).map((x) => ({ key: x.key, amount: x.amount, reason: x.reason, at: x.created_at })),
+    xp: xp.map((x) => ({ key: x.key, amount: x.amount, reason: x.reason, at: x.created_at })),
     achievements: Object.fromEntries((ach.data ?? []).map((a) => [a.achievement_id, a.unlocked_at])),
     lessons: Object.fromEntries(
       (les.data ?? []).map((l) => [
@@ -182,15 +195,7 @@ export function mergeSnapshot(local: Progress, cloud: CloudSnapshot): Progress {
 /** FT-10: everything the account holds, read through the user's own RLS-scoped access (no privileged keys). */
 export async function exportMyData(userId: string): Promise<Record<string, unknown>> {
   const c = requireClient();
-  const page = async (table: string) => {
-    const rows: unknown[] = [];
-    for (let from = 0; ; from += 1000) {
-      const { data, error } = await c.from(table).select('*').eq('user_id', userId).range(from, from + 999);
-      if (error) throw error;
-      rows.push(...(data ?? []));
-      if (!data || data.length < 1000) return rows;
-    }
-  };
+  const page = (table: string, order: string) => allRows<unknown>(c, table, '*', userId, order);
   const [profile, friends] = await Promise.all([c.from('profiles').select('*').eq('id', userId).maybeSingle(), c.rpc('list_friends')]);
   if (profile.error) throw profile.error;
   if (friends.error) throw friends.error;
@@ -198,12 +203,12 @@ export async function exportMyData(userId: string): Promise<Record<string, unkno
     exported_at: new Date().toISOString(),
     format: 'frogtype-export-v1',
     profile: profile.data,
-    typing_tests: await page('typing_tests'),
-    xp_transactions: await page('xp_transactions'),
-    user_achievements: await page('user_achievements'),
-    lesson_progress: await page('lesson_progress'),
-    challenge_submissions: await page('challenge_submissions'),
-    leaderboard_entries: await page('leaderboard_entries'),
+    typing_tests: await page('typing_tests', 'id'),
+    xp_transactions: await page('xp_transactions', 'key'),
+    user_achievements: await page('user_achievements', 'achievement_id'),
+    lesson_progress: await page('lesson_progress', 'lesson_id'),
+    challenge_submissions: await page('challenge_submissions', 'challenge_date'),
+    leaderboard_entries: await page('leaderboard_entries', 'mode'),
     friends: friends.data,
   };
 }

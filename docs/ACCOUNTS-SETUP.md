@@ -10,10 +10,10 @@ Replace `<domain>` with your public origin, for example `frogtype.example.com`, 
 2. Apply the migrations in order. Never edit an applied migration.
    ```bash
    npx supabase link --project-ref <ref>
-   npx supabase db push        # applies 20261122000000_init, 20261123000000_security_hardening, 20261124000000_account_profiles
+   npx supabase db push        # applies every file in supabase/migrations that the project does not have yet
    ```
    **Back up a populated database before pushing** (Database → Backups). `20261124000000_account_profiles.sql` is additive: two nullable columns, a trigger, one RPC and an internal table.
-3. Run the read-only checks from [SECURITY-CHECKLIST.md § Database](security/SECURITY-CHECKLIST.md#database) in the SQL editor. `anon` must be able to execute exactly `get_leaderboard`, `get_public_profile` and `username_available`.
+3. Run the read-only checks from [SECURITY-CHECKLIST.md § Database](security/SECURITY-CHECKLIST.md#database) in the SQL editor. `anon` must be able to execute exactly `email_for_sign_in`, `get_leaderboard`, `get_public_profile` and `username_available`.
 
 ## 2. Authentication settings (Dashboard → Authentication)
 
@@ -23,6 +23,7 @@ Replace `<domain>` with your public origin, for example `frogtype.example.com`, 
 | | Confirm email | **On** |
 | | Secure email change | **On** (both the old and the new address must confirm) |
 | | Secure password change | On |
+| | Require current password | On, once the deployed site sends it (`updatePassword` in `src/services/social.ts`) |
 | | Minimum password length | 8 |
 | | Password requirements | Lowercase, uppercase letters and digits |
 | | Leaked password protection | On (Pro plan) |

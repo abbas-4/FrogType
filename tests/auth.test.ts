@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import { mergeSnapshot } from '../src/services/cloud';
+import { createClient } from '@supabase/supabase-js';
+import { mergeSnapshot, pullCloud } from '../src/services/cloud';
 import { emptyProgress } from '../src/persistence/storage';
 import { makeResult } from './fixtures';
 
@@ -33,6 +34,25 @@ describe('without Supabase configuration', () => {
     const { signUp } = await import('../src/services/social');
     await expect(signUp('a@b.c', 'longenough', 'no spaces!')).rejects.toThrow(/Username/);
     await expect(signUp('a@b.c', 'short', 'valid_name')).rejects.toThrow(/Password/);
+  });
+});
+
+describe('supabase-js without its Realtime and Storage clients', () => {
+  it('still signs in, signs out and reads every page of a table', async () => {
+    const xp = Array.from({ length: 1500 }, (_, i) => ({ key: `test:${i}`, amount: 1, reason: '', created_at: '' }));
+    const json = (body: unknown) => new Response(JSON.stringify(body), { headers: { 'Content-Type': 'application/json' } });
+    const fetch = async (input: RequestInfo | URL) => {
+      const url = new URL(String(input));
+      if (url.pathname.endsWith('/token')) return json({ access_token: 'a.e30.c', refresh_token: 'r', token_type: 'bearer', expires_in: 3600, user: { id: 'u' } });
+      if (url.pathname.endsWith('/logout')) return new Response(null, { status: 204 });
+      const from = Number(url.searchParams.get('offset') ?? 0);
+      return json(url.pathname.endsWith('/xp_transactions') ? xp.slice(from, from + 1000) : url.pathname.includes('/rpc/') ? {} : []);
+    };
+    const client = createClient('https://x.supabase.co', 'anon', { auth: { persistSession: false, autoRefreshToken: false }, global: { fetch } });
+    expect((await client.auth.signInWithPassword({ email: 'a@b.c', password: 'x' })).error).toBeNull();
+    expect((await pullCloud('u', client)).xp).toHaveLength(1500);
+    expect((await client.auth.signOut()).error).toBeNull();
+    expect(() => client.channel('x')).toThrow(); // the stub is in use
   });
 });
 

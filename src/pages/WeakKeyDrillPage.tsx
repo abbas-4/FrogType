@@ -1,4 +1,4 @@
-import { useCallback, useMemo } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowLeft } from 'lucide-react';
 import { TypingTest } from '../components/TypingTest';
@@ -14,7 +14,10 @@ export default function WeakKeyDrillPage() {
   const settings = useSettings();
   const analysis = useMemo(() => analyze(progress.history), [progress.history]);
   // joined so the drill is only rebuilt when the weak keys themselves change (keys are single characters)
-  const weakKeys = analysis.enoughData ? analysis.weakKeys.map((k) => k.char).join('') : '';
+  const current = analysis.enoughData ? analysis.weakKeys.map((k) => k.char).join('') : '';
+  // finishing the drill can clear the last weak key: keep the drill it belongs to, so its result stays on screen
+  const [weakKeys, setWeakKeys] = useState(current);
+  if (current && current !== weakKeys) setWeakKeys(current);
   const weak = [...weakKeys];
   const words = useMemo(() => (weakKeys ? weakKeyDrill([...weakKeys], getWordList(settings.language, 'normal')) : []), [weakKeys, settings.language]);
   const meta = useMemo(() => ({ mode: 'custom' as const, mode2: words.length }), [words.length]);

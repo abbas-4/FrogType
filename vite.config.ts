@@ -1,11 +1,12 @@
 import { defineConfig, loadEnv, type Connect, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 
 import { categories, keyFingers, lessons } from './src/domain/lessons.ts';
 import { aboutIntro, aboutLogo, aboutSections, aboutShots } from './src/domain/about.ts';
+import { privacy, terms } from './src/domain/legal.ts';
 import { lessonGuidance } from './src/domain/lessonGuidance.ts';
 import { dailyGuidance } from './src/domain/daily.ts';
 import { MARKER as LEADERBOARD_MARKER, respond as leaderboardsResponse, templateFor } from './api/leaderboards.ts';
@@ -14,7 +15,7 @@ import { respond as playersResponse } from './api/players.ts';
 const SITE = 'https://www.frogtype.me/';
 const HOME_TITLE = 'FrogType – Free Online Typing Test &amp; Practice';
 const HOME_DESCRIPTION =
-  'Practice typing, improve your WPM and accuracy, compete in daily typing challenges, and track your progress for free with FrogType.';
+  'Practice typing, improve your WPM and accuracy, take on daily typing challenges, and track your progress for free with FrogType.';
 
 const esc = (s: string) => s.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;');
 
@@ -26,7 +27,7 @@ const esc = (s: string) => s.replaceAll('&', '&amp;').replaceAll('"', '&quot;').
 const p = (text: string) => `<p>${esc(text)}</p>`;
 const a = (path: string, text: string) => `<a href="/${path}">${esc(text)}</a>`;
 const SITE_NAV = `<nav aria-label="Site"><ul class="flex flex-wrap gap-4">${(
-  [['', 'Typing test'], ['lessons', 'Lessons'], ['lessons/daily', 'Daily challenge'], ['leaderboards', 'Leaderboards'], ['about', 'About']] as const
+  [['', 'Typing test'], ['lessons', 'Lessons'], ['lessons/daily', 'Daily challenge'], ['leaderboards', 'Leaderboards'], ['about', 'About'], ['privacy', 'Privacy'], ['terms', 'Terms']] as const
 )
   .map(([path, text]) => `<li>${a(path, text)}</li>`)
   .join('')}</ul></nav>`;
@@ -36,6 +37,9 @@ const aboutSectionHtml = ({ title, paragraphs = [], features = [] }: (typeof abo
   `<section><h2>${esc(title)}</h2>${paragraphs.map(p).join('')}${
     features.length ? `<dl>${features.map(([name, text]) => `<dt>${esc(name)}</dt><dd>${esc(text)}</dd>`).join('')}</dl>` : ''
   }</section>`;
+
+const legalBody = ({ title, intro, updated, sections, links }: typeof privacy) =>
+  body(title, p(`Last updated ${updated}`) + p(intro) + sections.map(aboutSectionHtml).join('') + `<ul>${links.map(([text, href]) => `<li><a href="${href}">${esc(text)}</a></li>`).join('')}</ul>`);
 
 const ABOUT_TITLE = 'About FrogType – Free Minimalist Typing Test';
 const ABOUT_DESCRIPTION =
@@ -78,6 +82,7 @@ const HOME_BODY = body(
 const SEO_PAGES = [
   {
     path: 'lessons',
+    component: 'LessonsPage',
     title: 'Typing Lessons – FrogType',
     description:
       'Free typing lessons from the home row to speed training. Learn finger placement, build accuracy and take the daily typing challenge on FrogType.',
@@ -97,6 +102,7 @@ const SEO_PAGES = [
   },
   {
     path: 'leaderboards',
+    component: 'LeaderboardsPage',
     title: 'Typing Leaderboards – FrogType',
     description: 'See the fastest typists on FrogType’s timed typing test leaderboards and compare your WPM with friends.',
     body: body(
@@ -108,12 +114,28 @@ const SEO_PAGES = [
   },
   {
     path: 'about',
+    component: 'AboutPage',
     title: ABOUT_TITLE,
     description: ABOUT_DESCRIPTION,
     body: ABOUT_BODY,
   },
   {
+    path: 'privacy',
+    component: 'LegalPage',
+    title: 'Privacy – FrogType',
+    description: 'What FrogType stores about you, why, who can see it, how to download or delete it, and what stays in your browser when you type without an account.',
+    body: legalBody(privacy),
+  },
+  {
+    path: 'terms',
+    component: 'LegalPage',
+    title: 'Terms – FrogType',
+    description: 'The rules for using FrogType: accounts, fair use, leaderboards, what happens to what you add, and what this free service does not promise.',
+    body: legalBody(terms),
+  },
+  {
     path: 'lessons/daily',
+    component: 'DailyChallengePage',
     title: 'Daily Typing Challenge – FrogType',
     description: 'A new typing challenge every day, the same for everyone. Take today’s free daily typing challenge on FrogType.',
     body: body(
@@ -131,6 +153,7 @@ const SEO_PAGES = [
     const [prev, next] = [lessons[i - 1], lessons[i + 1]];
     return {
       path: `lessons/${l.id}`,
+      component: 'LessonPlayerPage',
       title: esc(`${l.title} (${category.title}) – Typing Lesson – FrogType`),
       description: esc(`${l.title} (${category.title}): ${l.description} Free typing lesson on FrogType: reach ${l.targetWpm} WPM at ${l.targetAccuracy}% accuracy.`),
       body: body(
@@ -166,6 +189,8 @@ FrogType runs in the browser. The pages below are also served as plain HTML, so 
 - [Daily typing challenge](${SITE}lessons/daily): a new challenge each day, the same for everyone
 - [Leaderboards](${SITE}leaderboards): top verified results from real players for each test mode, refreshed every few minutes
 - [About](${SITE}about): what FrogType is for and how it works
+- [Privacy](${SITE}privacy): what is stored, who can see it, and how to download or delete it
+- [Terms](${SITE}terms): the rules for using FrogType
 
 ## Lessons
 
@@ -184,7 +209,17 @@ function seoPages(): Plugin {
   return {
     name: 'frogtype-seo-pages',
     apply: 'build',
-    writeBundle({ dir = 'dist' }) {
+    writeBundle({ dir = 'dist' }, bundle) {
+      // A page's own chunk is otherwise found only after the entry has loaded and run; naming it in the HTML fetches both at once.
+      const preloads = (page: string, html: string) => {
+        const chunks = Object.values(bundle).filter((c) => c.type === 'chunk');
+        const chunk = chunks.find((c) => c.facadeModuleId?.endsWith(`/src/pages/${page}.tsx`));
+        if (!chunk) throw new Error(`frogtype-seo-pages: no chunk for ${page}`);
+        return [chunk.fileName, ...chunk.imports]
+          .filter((file) => !html.includes(file))
+          .map((file) => `  <link rel="modulepreload" crossorigin href="/${file}">\n  `)
+          .join('');
+      };
       const html = readFileSync(join(dir, 'index.html'), 'utf8');
       const root = '<div id="root"></div>';
       const withBody = (page: string, inner: string) => page.replace(root, () => `<div id="root">${inner}</div>`);
@@ -203,6 +238,7 @@ function seoPages(): Plugin {
           if (!out.includes(from)) throw new Error(`frogtype-seo-pages: "${from}" not found in index.html`);
           out = out.replaceAll(from, to);
         }
+        if (page.component) out = out.replace('</head>', () => `${preloads(page.component, html)}</head>`);
         if (page.path === 'about') out = out.replace('</head>', () => `  <script type="application/ld+json">${JSON.stringify(ABOUT_JSON_LD)}</script>\n  </head>`);
         // /leaderboards is served by api/leaderboards.ts, which reads its page from outside the output folder (see templateFor)
         const file = page.path === 'leaderboards' ? templateFor(dir) : join(dir, page.path, 'index.html');
@@ -233,6 +269,18 @@ function seoPages(): Plugin {
     },
   };
 }
+
+/** build.license covers bundled JavaScript only; add the font and the CSS that ship too. Linked from /terms. */
+const LICENSE_FILE = 'third-party-licenses.txt';
+const extraLicenses: Plugin = {
+  name: 'frogtype-extra-licenses',
+  apply: 'build',
+  writeBundle({ dir = 'dist' }) {
+    for (const [name, file] of [['Roboto Mono', 'src/assets/fonts/roboto-mono-LICENSE.txt'], ['tailwindcss', 'node_modules/tailwindcss/LICENSE']] as const) {
+      appendFileSync(join(dir, LICENSE_FILE), `\n## ${name}\n\n${readFileSync(file, 'utf8').trim()}\n`);
+    }
+  },
+};
 
 /** FT-09: one policy for the built page (meta tag, works on any host) and for `vite preview` (real headers, used by e2e). */
 function securityPolicy(supabaseUrl: string | undefined, captcha: boolean) {
@@ -314,11 +362,16 @@ export default defineConfig(({ mode }) => {
     },
   };
   return {
-    plugins: [react(), tailwindcss(), cspMeta, seoPages(), leaderboardsPreview],
+    plugins: [react(), tailwindcss(), cspMeta, seoPages(), extraLicenses, leaderboardsPreview],
+    build: { license: { fileName: LICENSE_FILE } },
     preview: { headers: policy.headers },
+    resolve: {
+      alias: Object.fromEntries(['realtime-js', 'storage-js'].map((name) => [`@supabase/${name}`, resolve(import.meta.dirname, 'src/services/supabaseUnused.ts')])),
+    },
     test: {
       environment: 'jsdom',
       setupFiles: ['./tests/setup.ts'],
+      server: { deps: { inline: ['@supabase/supabase-js'] } }, // so tests get the aliases above, like the build
       include: ['tests/**/*.test.{ts,tsx}'],
       // Unit tests run offline even when a developer's .env.local points at a real project.
       env: { VITE_SUPABASE_URL: '', VITE_SUPABASE_ANON_KEY: '', VITE_TURNSTILE_SITE_KEY: '', VITE_DONATION_URL: '' },

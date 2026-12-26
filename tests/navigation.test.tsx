@@ -1,10 +1,11 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { Layout } from '../src/components/Layout';
 import AchievementsPage from '../src/pages/AchievementsPage';
 import { achievements } from '../src/domain/achievements';
+import { textToWords } from '../src/engine/words';
 import { progressStore } from '../src/state/store';
 
 const pages = [
@@ -41,6 +42,35 @@ describe('main navigation', () => {
     expect(within(nav).queryByRole('link', { name: 'Practice' })).toBeNull(); // split into the custom test mode and Lessons
     expect(within(nav).getByRole('link', { name: 'Lessons' })).toHaveAttribute('aria-current', 'page');
     expect(within(nav).getByRole('link', { name: 'Test' })).not.toHaveAttribute('aria-current');
+  });
+
+  it('opens each page at its top under its own title', async () => {
+    const user = renderAt('/settings');
+    document.documentElement.scrollTop = 500;
+    await user.click(within(screen.getByRole('navigation', { name: 'Main' })).getByRole('link', { name: 'Lessons' }));
+    expect(document.documentElement.scrollTop).toBe(0);
+    expect(document.title).toBe('page – FrogType');
+  });
+
+  it('a page that fails to load leaves the navigation usable', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const Broken = () => {
+      throw new Error('Failed to fetch dynamically imported module');
+    };
+    render(
+      <MemoryRouter initialEntries={['/stats']}>
+        <Routes>
+          <Route element={<Layout />}>
+            <Route path="stats" element={<Broken />} />
+            <Route path="*" element={<h1>page</h1>} />
+          </Route>
+        </Routes>
+      </MemoryRouter>,
+    );
+    expect(screen.getByRole('button', { name: 'Reload' })).toBeInTheDocument();
+    await userEvent.click(within(screen.getByRole('navigation', { name: 'Main' })).getByRole('link', { name: 'Lessons' }));
+    expect(screen.getByRole('heading', { name: 'page' })).toBeInTheDocument();
+    vi.restoreAllMocks();
   });
 
   it('logo links home', () => {
@@ -223,9 +253,25 @@ describe('daily challenge', () => {
     expect(screen.getByRole('link', { name: 'All lessons' })).toHaveAttribute('href', '/lessons');
     expect(screen.getByTestId('typing-input')).toBeInTheDocument();
   });
+
+  it('keeps its challenge when midnight UTC passes mid-test', async () => {
+    const { default: DailyChallengePage } = await import('../src/pages/DailyChallengePage');
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.UTC(2026, 11, 24, 23, 59) });
+    render(<DailyChallengePage />, { wrapper: MemoryRouter });
+    const words = screen.getByTestId('words').textContent;
+    vi.setSystemTime(Date.UTC(2026, 11, 25, 0, 1));
+    act(() => progressStore.set((p) => ({ ...p }), false)); // what saving the result does
+    expect(screen.getByText(/2026-12-24/)).toBeInTheDocument();
+    expect(screen.getByTestId('words').textContent).toBe(words);
+    vi.useRealTimers();
+  });
 });
 
 describe('custom test mode', () => {
+  it('turns typographic characters into ones a keyboard types', () => {
+    expect(textToWords('It’s “here” — now…\u200b')).toEqual(["It's", '"here"', '-', 'now...']);
+  });
+
   it('picks a passage (saving it), types it, and "change text" returns to the picker', async () => {
     const { TestPage } = await import('../src/pages/TestPage');
     progressStore.set((p) => ({ ...p, customTexts: [] }), false);
@@ -298,7 +344,14 @@ describe('achievement map canvas', () => {
     expect(a.y).toBeCloseTo(b.y, 3);
     expect(a.k).toBeCloseTo(b.k, 5);
   };
-  const settle = () => act(() => new Promise((res) => setTimeout(res, 600))); // eased moves finish well within this
+  /** waits until an eased move has stopped changing the map */
+  const settle = async () => {
+    let before;
+    do {
+      before = document.body.innerHTML;
+      await act(() => new Promise((res) => setTimeout(res, 100)));
+    } while (document.body.innerHTML !== before);
+  };
   const node = (name: RegExp) => screen.getByRole('button', { name });
 
   it('dragging moves the map and never opens the achievement it started on', async () => {

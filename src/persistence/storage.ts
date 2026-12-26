@@ -157,8 +157,6 @@ export function sanitizeTest(v: unknown): TestResult | null {
   return out;
 }
 
-export const isTestResult = (v: unknown): v is TestResult => sanitizeTest(v) !== null;
-
 const HISTORY_MAX = 1000;
 
 function sanitizeXp(v: unknown): XpTransaction | null {
@@ -273,7 +271,7 @@ export function saveProgress(p: Progress, owner: string | null = null): Progress
   }
 }
 
-/** Removes an account's local copy (used on "sign out and forget this browser" and account deletion). */
+/** Removes an account's local copy (signing out of a tab-only session, and account deletion). */
 export function removeProgress(owner: string): void {
   try {
     localStorage.removeItem(progressKey(owner));

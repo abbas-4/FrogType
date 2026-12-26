@@ -7,6 +7,9 @@ export function onRankedBoard(t: { mode: string; mode2: number; language: string
   return (t.mode === 'time' || t.mode === 'words') && t.language === 'english' && t.difficulty === 'normal' && !t.punctuation && !t.numbers && RANKED[t.mode].includes(t.mode2);
 }
 
+/** submit_test ranks a verified result only from this accuracy up. */
+export const RANKED_ACCURACY = 75;
+
 export interface Placement {
   rank: number;
   above?: LeaderboardRow;

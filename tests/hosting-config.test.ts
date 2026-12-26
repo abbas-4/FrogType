@@ -28,7 +28,7 @@ describe('vercel.json', () => {
   });
 
   it('serves the build-time SEO pages (vite.config.ts seoPages) for their routes', () => {
-    for (const page of ['lessons', 'about']) {
+    for (const page of ['lessons', 'about', 'privacy', 'terms']) {
       expect(config.rewrites).toContainEqual({ source: `/${page}`, destination: `/${page}/index.html` });
     }
     expect(config.rewrites).toContainEqual({ source: '/lessons/:id', destination: '/lessons/:id/index.html' });

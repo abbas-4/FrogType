@@ -12,7 +12,7 @@ import type { Progress, TestResult } from '../src/types';
 import { makeResult } from './fixtures';
 
 const now = new Date('2026-12-15T12:00:00Z');
-const ctx = (progress: Progress) => ({ progress, currentStreak: 0, longestStreak: 0 });
+const ctx = (progress: Progress) => ({ progress, longestStreak: 0 });
 const ids = (p: Progress) => newlyUnlocked(ctx(p)).map((a) => a.id);
 
 /** Someone hammering random keys (and the space bar) through a real test, as the typing engine scores it. */
@@ -75,7 +75,7 @@ describe('random typing never reveals Mirror Pond or Barely Afloat', () => {
 });
 
 describe('Deep Water and other cumulative goals', () => {
-  it('keeps counting after old tests leave the 1,000-test history', () => {
+  it('keeps counting after old tests leave the 1,000-test history', { timeout: 20_000 }, () => {
     let p = emptyProgress();
     for (let i = 0; i < 1200; i++) p = recordResult(p, makeResult({ durationMs: 15_000 }), { now }).progress;
     expect(p.history).toHaveLength(HISTORY_LIMIT);

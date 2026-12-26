@@ -128,9 +128,9 @@ export default function SettingsPage() {
       <Card>
         <h2 id="privacy" className="mb-2 text-lg font-medium text-text">Privacy</h2>
         {auth.user ? (
-          <p className="mb-2 text-sm text-sub">Both are on for new accounts. Turn either off any time; a private profile is visible only to you.</p>
+          <p className="mb-2 text-sm text-sub">Both are on for new accounts. Turn either off any time; a private profile page is visible only to you, and leaderboards are controlled separately.</p>
         ) : (
-          <p className="mb-2 text-sm text-sub">New accounts start with both on; change them here once you sign in. Without an account nothing leaves this browser.</p>
+          <p className="mb-2 text-sm text-sub">New accounts start with both on; change them here once you sign in. Without an account your results and settings are not uploaded.</p>
         )}
         <fieldset disabled={!auth.profile} aria-busy={privacyBusy} className="disabled:opacity-60 [&:disabled_label]:cursor-default">
           <Toggle label="Public profile" description="Others can view your username, avatar, bio, stats and achievements." checked={privacy.publicProfile} onChange={(v) => void setPrivacy({ publicProfile: v })} />
@@ -147,7 +147,7 @@ export default function SettingsPage() {
           </div>
         )}
         <h3 className="mb-1 font-medium text-text">This browser</h3>
-        <p className="mb-3 text-sm text-sub">Remove all tests, XP, achievements and lesson progress stored in this browser. Your cloud account (if any) is not affected.</p>
+        <p className="mb-3 text-sm text-sub">Remove the tests, XP, achievements, lesson progress and custom texts this browser stores for {auth.user ? 'this account' : 'guests'}. {auth.user ? 'Synced results stay in your account and download again.' : 'Accounts are not affected.'}</p>
         {confirmClear ? (
           <div className="flex gap-2">
             <Button

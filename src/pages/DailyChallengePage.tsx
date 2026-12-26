@@ -1,4 +1,4 @@
-import { useCallback, useMemo } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowLeft } from 'lucide-react';
 import { TypingTest } from '../components/TypingTest';
@@ -10,7 +10,8 @@ import { useProgress } from '../state/store';
 import type { TestResult } from '../types';
 
 export default function DailyChallengePage() {
-  const today = utcDay(new Date());
+  // fixed for this visit: crossing midnight UTC mid-test must not swap the challenge or drop its result
+  const [today] = useState(() => utcDay(new Date()));
   const challenge = useMemo(() => dailyChallenge(today), [today]);
   const record = useProgress().daily[today];
   const meta = useMemo(() => ({ mode: 'daily' as const, mode2: challenge.words.length, dailyDate: today }), [challenge, today]);

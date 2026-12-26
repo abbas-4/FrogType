@@ -5,6 +5,7 @@ import { lessons } from '../src/domain/lessons';
 import { lessonGuidance } from '../src/domain/lessonGuidance';
 import { dailyGuidance } from '../src/domain/daily';
 import { aboutLogo, aboutShots } from '../src/domain/about';
+import { privacy, terms } from '../src/domain/legal';
 
 // vite.config.ts escapes body text the same way
 const esc = (s: string) => s.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;');
@@ -12,7 +13,7 @@ const esc = (s: string) => s.replaceAll('&', '&amp;').replaceAll('"', '&quot;').
 // vite.config.ts seoPages writes these at build time; vercel.json serves them (see tests/hosting-config.test.ts).
 test('the build writes per-page heads, a full sitemap and a noindex 404 page', async ({ request }) => {
   const sitemap = await (await request.get('/sitemap.xml')).text();
-  for (const path of ['', 'lessons', 'leaderboards', 'about', 'lessons/daily', 'lessons/home-1']) {
+  for (const path of ['', 'lessons', 'leaderboards', 'about', 'privacy', 'terms', 'lessons/daily', 'lessons/home-1']) {
     expect(sitemap).toContain(`<loc>https://www.frogtype.me/${path}</loc>`);
   }
 
@@ -39,7 +40,7 @@ test('the sitemap is well formed and every URL is a 200 page that is canonical t
   );
   const locs = [...sitemap.matchAll(/<loc>(.*?)<\/loc>/g)].map((m) => m[1]!);
   expect(new Set(locs).size).toBe(locs.length);
-  expect(locs.length).toBe(5 + lessons.length); // home, lessons, leaderboards, about, daily and every lesson
+  expect(locs.length).toBe(7 + lessons.length); // home, lessons, leaderboards, about, privacy, terms, daily and every lesson
   for (const loc of locs) {
     const path = new URL(loc).pathname;
     // vercel.json maps the clean URL to this file, or to the function for /leaderboards (mirrored by vite preview)
@@ -79,7 +80,7 @@ test('the leaderboards page has exactly one slot for live rankings, and is serve
 // Most AI crawlers don't run JavaScript: the raw HTML must carry each public page's heading, text and links.
 test('public pages carry readable content and links without JavaScript', async ({ request }) => {
   const raw = async (path: string) => (await request.get(path)).text();
-  const nav = ['/', '/lessons', '/lessons/daily', '/leaderboards', '/about'].map((href) => `<a href="${href}">`);
+  const nav = ['/', '/lessons', '/lessons/daily', '/leaderboards', '/about', '/privacy', '/terms'].map((href) => `<a href="${href}">`);
 
   const home = await raw('/');
   expect(home).toMatch(/<h1[^>]*>Free online typing test<\/h1>/);
@@ -105,6 +106,14 @@ test('public pages carry readable content and links without JavaScript', async (
 
   expect(await raw('/about/index.html')).toContain('FrogType is an independent project.');
   expect(await raw('/leaderboards')).toMatch(/<h1[^>]*>Typing leaderboards<\/h1>/);
+
+  for (const [path, doc] of [['/privacy', privacy], ['/terms', terms]] as const) {
+    const html = await raw(`${path}/index.html`);
+    for (const s of doc.sections) expect(html, path).toContain(`<h2>${esc(s.title)}</h2>`);
+  }
+  // the terms link this file, which the build writes: bundled packages, plus the font and CSS it cannot see
+  const licenses = await raw('/third-party-licenses.txt');
+  for (const name of ['react-dom', 'recharts', 'lucide-react', 'Roboto Mono', 'tailwindcss']) expect(licenses).toContain(name);
 });
 
 test('every crawler user agent gets the same HTML as a browser', async ({ request }) => {
@@ -126,6 +135,15 @@ test('every crawler user agent gets the same HTML as a browser', async ({ reques
   for (const asset of html.matchAll(/(?:src|href)="(\/assets\/[^"]+)"/g)) {
     expect((await request.get(asset[1]!, { headers: { 'User-Agent': agents[4]! } })).status(), asset[1]).toBe(200);
   }
+});
+
+test('privacy and terms open from the footer and on direct load', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('navigation', { name: 'Footer' }).getByRole('link', { name: 'Privacy' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Privacy' })).toBeVisible();
+  await page.goto('/terms');
+  await expect(page.getByRole('navigation', { name: 'Site' })).toHaveCount(0);
+  await expect(page.getByRole('heading', { level: 1, name: 'Terms' })).toBeVisible();
 });
 
 test('the app replaces the prerendered content when it mounts', async ({ page }) => {

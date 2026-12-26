@@ -257,7 +257,7 @@ export function AccountDataSettings() {
   return (
     <div className="space-y-3">
       <h3 className={h3}>Your account data</h3>
-      <p className="text-sm text-sub">Download everything stored in your account, or delete the account permanently.</p>
+      <p className="text-sm text-sub">Download your profile, tests, XP, achievements, lesson, daily and leaderboard records and friends list, or delete the account permanently.</p>
       <div className="flex flex-wrap gap-2">
         <Button variant="ghost" disabled={busy !== null} onClick={() => void doExport()}>
           {busy === 'export' ? 'Preparing…' : 'Download my data (JSON)'}
@@ -272,7 +272,7 @@ export function AccountDataSettings() {
         <form onSubmit={doDelete} className="max-w-md space-y-3 rounded-lg border border-error/40 p-4" aria-label="Delete account">
           <p className="text-sm text-sub">
             This permanently deletes your account, test history, XP, achievements, lesson progress, leaderboard entries and friendships from the server. It cannot be undone.
-            Nothing is kept except standard backups held by the hosting provider until they expire. Download your data first if you want a copy.
+            Backups and logs held by our hosting providers may remain until they expire. Download your data first if you want a copy.
           </p>
           <Field label={`Type your username (${username}) to confirm`} autoComplete="off" value={typed} onChange={(e) => setTyped(e.target.value)} />
           <PasswordField label="Password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />

@@ -5,7 +5,7 @@ import { useEffect, useId, useRef, useState, type CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Check, ChevronDown, ChevronUp, X } from 'lucide-react';
-import { onRankedBoard, placeOnBoard, spotlightTheme, type Placement, type SpotlightTheme } from '../domain/leaderboard';
+import { onRankedBoard, placeOnBoard, RANKED_ACCURACY, spotlightTheme, type Placement, type SpotlightTheme } from '../domain/leaderboard';
 import { modeLabel } from '../domain/format';
 import { useUsernameStatus } from '../hooks/useUsernameStatus';
 import { BOARD_SIZE, checkUsername, getLeaderboard, usernameProblem, type LeaderboardRow } from '../services/social';
@@ -242,7 +242,7 @@ export default function GuestSpotlight({ result: r }: { result: TestResult }) {
     if (invited.has(r.id)) return;
     let live = true;
     const wait = (ms: number) => new Promise<null>((done) => window.setTimeout(() => done(null), ms));
-    const board = onRankedBoard(r)
+    const board = onRankedBoard(r) && r.accuracy >= RANKED_ACCURACY
       ? Promise.race([getLeaderboard('global', r.mode as 'time' | 'words', r.mode2).then((rows) => placeOnBoard(rows, r.wpm, BOARD_SIZE)), wait(BOARD_TIMEOUT_MS)]).catch(() => null)
       : null;
     void Promise.all([board, wait(OPEN_DELAY_MS)]).then(([place]) => {

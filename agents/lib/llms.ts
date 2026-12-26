@@ -45,7 +45,7 @@ export function llmsFullTxt() {
 Product: ${PRODUCT_URL}
 Knowledge base: ${SITE_URL}
 Source code: ${REPO_URL} (MIT License)
-Generated from the FrogType source code on ${new Date().toISOString().slice(0, 10)}. Every fact below is taken from or checked against the code; nothing is estimated.
+Generated from the FrogType source code on ${new Date().toISOString().slice(0, 10)}. The facts about FrogType below are taken from or checked against the code.
 
 ---
 

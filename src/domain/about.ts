@@ -42,11 +42,17 @@ export const aboutShots: { path: string; name: string; src: string; alt: string;
   },
 ];
 
-export const aboutSections: { title: string; paragraphs?: string[]; features?: [string, string][] }[] = [
+export interface TextSection {
+  title: string;
+  paragraphs?: string[];
+  features?: [string, string][];
+}
+
+export const aboutSections: TextSection[] = [
   {
     title: "What it's for",
     paragraphs: [
-      "FrogType helps you get faster, more accurate and more consistent at the keyboard, and more confident while you're at it. Short, regular practice adds up, and the site tries to make that easy to come back to.",
+      "FrogType is built to help you get faster, more accurate and more consistent at the keyboard, and more confident while you're at it. Short, regular practice adds up, and the site tries to make that easy to come back to.",
     ],
   },
   {
@@ -69,7 +75,7 @@ export const aboutSections: { title: string; paragraphs?: string[]; features?: [
   {
     title: 'Open to everyone',
     paragraphs: [
-      "You don't need an account to type. Tests, lessons, stats and achievements all work as a guest, with your progress saved in this browser. An account is only needed to sync between devices and to appear on leaderboards.",
+      "You don't need an account to type. Tests, lessons, stats and achievements all work as a guest, with your progress saved in this browser. An account is only needed to sync between devices, keep a public profile, add friends and appear on leaderboards.",
       'The site is built to work with a keyboard alone. Settings include a light theme, a choice of fonts and caret styles, and reduced motion, which also follows your system preference.',
     ],
   },
