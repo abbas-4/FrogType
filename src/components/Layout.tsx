@@ -34,7 +34,7 @@ export function Layout() {
   const auth = useAuth();
   const sync = useSync();
   const location = useLocation();
-  const onTest = location.pathname === '/'; // the test page has smaller tabs, a borderless footer, and hides both while typing
+  const onTest = location.pathname === '/'; // the test page has a borderless footer, and hides it and the header while typing
   const level = levelFromXp(totalXp(progress.xp));
   const levelLabel = `Level ${level.level}, ${level.into} of ${level.needed} XP to next level`;
   const [menuOpen, setMenuOpen] = useState(false);
@@ -96,24 +96,7 @@ export function Layout() {
         <NavLink to="/" aria-label="FrogType home" className="shrink-0 justify-self-start rounded-lg">
           <Logo className="h-6 min-[360px]:h-7 lg:h-9" />
         </NavLink>
-        <nav aria-label="Main" className="focus-hide hidden rounded-full bg-surface p-1 md:block">
-          <ul className="flex items-center gap-1">
-            {nav.map(({ to, label, icon: Icon, end }) => (
-              <li key={to}>
-                <NavLink
-                  to={to}
-                  end={end}
-                  className={({ isActive }) =>
-                    `flex items-center gap-1.5 rounded-full px-2.5 text-xs font-medium transition-colors lg:px-4 ${onTest ? 'h-8 lg:gap-2 xl:px-6' : 'h-10 lg:gap-3 lg:text-sm xl:px-7'} ${isActive ? 'bg-nav-active text-brand' : 'text-text/65 hover:text-text'}`
-                  }
-                >
-                  <Icon size={onTest ? 16 : 20} />
-                  {label}
-                </NavLink>
-              </li>
-            ))}
-          </ul>
-        </nav>
+        <MainNav />
         <div className="flex shrink-0 items-center gap-1 justify-self-end">
           {guest ? (
             <GuestActions />
@@ -340,6 +323,55 @@ export function Layout() {
         })}
       </div>
     </div>
+  );
+}
+
+/** Desktop tabs. One bubble sits behind the active tab and slides to the next one. */
+function MainNav() {
+  const { pathname } = useLocation();
+  const ref = useRef<HTMLElement>(null);
+  const [bubble, setBubble] = useState<{ left: number; width: number } | null>(null);
+
+  useLayoutEffect(() => {
+    const el = ref.current!;
+    const place = () => {
+      const tab = el.querySelector<HTMLElement>('[aria-current="page"]');
+      setBubble(tab && { left: tab.offsetLeft, width: tab.offsetWidth });
+    };
+    place();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(place); // tab widths change with the window and when the header font loads
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [pathname]);
+
+  return (
+    <nav ref={ref} aria-label="Main" className="focus-hide relative isolate hidden rounded-full bg-surface p-1 md:block">
+      {bubble && (
+        <span
+          aria-hidden="true"
+          data-testid="nav-bubble"
+          className="absolute inset-y-1 left-0 -z-10 rounded-full bg-nav-active transition-[translate,width] duration-300 ease-out"
+          style={{ translate: `${bubble.left}px`, width: bubble.width }}
+        />
+      )}
+      <ul className="flex items-center gap-1">
+        {nav.map(({ to, label, icon: Icon, end }) => (
+          <li key={to}>
+            <NavLink
+              to={to}
+              end={end}
+              className={({ isActive }) =>
+                `flex h-8 items-center gap-1.5 rounded-full px-2.5 text-xs font-medium transition-colors lg:gap-2 lg:px-4 xl:px-6 ${isActive ? 'text-brand' : 'text-text/65 hover:text-text'}`
+              }
+            >
+              <Icon size={16} />
+              {label}
+            </NavLink>
+          </li>
+        ))}
+      </ul>
+    </nav>
   );
 }
 
