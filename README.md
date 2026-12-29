@@ -103,6 +103,10 @@ Unit tests run anywhere. Everything else needs the isolated local stack: `npx su
 
 Full results and the security audit are in [docs/security](docs/security/).
 
+## Search engines
+
+After a deploy that adds or changes public pages, run `scripts/indexnow.sh`. It sends every URL in the live sitemap to Bing and the other IndexNow engines.
+
 ## Project structure
 
 ```
