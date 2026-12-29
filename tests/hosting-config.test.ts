@@ -2,7 +2,7 @@
 // route (/signup, /profile, /reset-password, email links) is a Vercel 404 on direct load, and without the headers the
 // site can be framed (frame-ancestors cannot be set from the CSP <meta> tag). There is no catch-all rewrite, so unknown
 // paths get a real 404 (dist/404.html) instead of a soft 404 copy of the homepage.
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { TEMPLATE } from '../api/leaderboards';
@@ -90,6 +90,12 @@ describe('SEO files', () => {
     expect(robots).toMatch(/^Disallow: \/api\/$/m);
     // Private routes must stay fetchable so crawlers can see their noindex
     for (const path of ['/stats', '/settings', '/profile', '/signin', '/history/']) expect(robots).not.toMatch(new RegExp(`^Disallow: ${path}`, 'm'));
+  });
+
+  it('serves one IndexNow key file, named after the key it holds (scripts/indexnow.sh)', () => {
+    const keys = readdirSync(resolve(__dirname, '../public')).filter((f) => /^[0-9a-f]{32}\.txt$/.test(f));
+    expect(keys).toHaveLength(1);
+    expect(read(`public/${keys[0]}`)).toBe(keys[0]!.replace('.txt', ''));
   });
 
   // The sitemap is written by the build (vite.config.ts seoPages); e2e/seo.spec.ts checks it.
