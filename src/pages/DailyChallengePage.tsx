@@ -1,8 +1,6 @@
 import { useCallback, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
-import { ArrowLeft } from 'lucide-react';
 import { TypingTest } from '../components/TypingTest';
-import { Notice, PlayerHeader } from '../components/ui';
+import { BackLink, Notice, PlayerHeader } from '../components/ui';
 import { dailyChallenge, dailyGuidance, meetsTarget } from '../domain/daily';
 import { utcDay } from '../domain/dates';
 import { saveResult } from '../services/results';
@@ -19,9 +17,7 @@ export default function DailyChallengePage() {
 
   return (
     <div>
-      <Link to="/lessons" className="mb-6 inline-flex items-center gap-1 text-sm text-sub hover:text-text">
-        <ArrowLeft size={16} /> All lessons
-      </Link>
+      <BackLink to="/lessons">All lessons</BackLink>
       <PlayerHeader title="Daily challenge">
         {today} · target {challenge.targetWpm} wpm at {challenge.targetAccuracy}% accuracy
         {record && ` · best ${Math.round(record.bestWpm)} wpm, ${Math.floor(record.bestAccuracy)}%`}

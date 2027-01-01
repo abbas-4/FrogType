@@ -2,6 +2,7 @@ import { Area, CartesianGrid, ComposedChart, Legend, Line, ResponsiveContainer, 
 import type { Sample } from '../types';
 
 const tick = { fill: 'var(--ft-sub)', fontSize: 13 };
+const yAxis = { tick, allowDecimals: false, axisLine: false, tickLine: false };
 const axisLabel = { fill: 'var(--ft-sub)', fontSize: 11, style: { textAnchor: 'middle' } } as const;
 const tooltipStyle = { background: 'color-mix(in srgb, var(--ft-bg) 55%, black)', border: 'none', borderRadius: 4, padding: '6px 10px', fontSize: 12, color: 'var(--ft-text)' };
 
@@ -23,22 +24,16 @@ export default function WpmChart({ samples }: { samples: Sample[] }) {
           <YAxis
             yAxisId="wpm"
             domain={[0, 'auto']}
-            allowDecimals={false}
             width={48}
-            tick={tick}
-            axisLine={false}
-            tickLine={false}
+            {...yAxis}
             label={{ ...axisLabel, value: 'Words per Minute', angle: -90, position: 'insideLeft' }}
           />
           <YAxis
             yAxisId="err"
             orientation="right"
             domain={[0, 'dataMax + 2']}
-            allowDecimals={false}
             width={36}
-            tick={tick}
-            axisLine={false}
-            tickLine={false}
+            {...yAxis}
             label={{ ...axisLabel, value: 'Errors', angle: 90, position: 'insideRight' }}
           />
           <Tooltip

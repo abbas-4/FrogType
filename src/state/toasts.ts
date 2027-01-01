@@ -1,6 +1,6 @@
-import { useSyncExternalStore } from 'react';
+import { createStore, useStore } from './store';
 
-export interface Toast {
+interface Toast {
   id: number;
   title: string;
   body?: string;
@@ -8,27 +8,13 @@ export interface Toast {
   achievementId?: string;
 }
 
-let toasts: Toast[] = [];
+const toasts = createStore<Toast[]>([]);
 let next = 1;
-const listeners = new Set<() => void>();
-const emit = () => listeners.forEach((l) => l());
 
 export function pushToast(title: string, body?: string, ms = 4000, achievementId?: string) {
   const id = next++;
-  toasts = [...toasts, { id, title, body, achievementId }];
-  emit();
-  setTimeout(() => {
-    toasts = toasts.filter((t) => t.id !== id);
-    emit();
-  }, ms);
+  toasts.set((all) => [...all, { id, title, body, achievementId }]);
+  setTimeout(() => toasts.set((all) => all.filter((t) => t.id !== id)), ms);
 }
 
-export function useToasts(): Toast[] {
-  return useSyncExternalStore(
-    (l) => {
-      listeners.add(l);
-      return () => listeners.delete(l);
-    },
-    () => toasts,
-  );
-}
+export const useToasts = () => useStore(toasts);

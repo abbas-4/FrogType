@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import { BOARDS, LAUNCH_MS, isSeededName, seededProfile, seededRows } from '../api/_seeded';
+import { LAUNCH_MS, isSeededName, seededProfile, seededRows } from '../api/_seeded';
+import { BOARDS } from '../api/leaderboards';
 import { respond } from '../api/players';
 import { mergeRows, type LeaderboardRow } from '../src/services/social';
 import { achievementById, xpFor } from '../src/domain/achievements';

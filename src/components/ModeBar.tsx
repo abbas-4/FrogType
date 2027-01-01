@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { AtSign, Clock, FileText, Globe, Hash, Mountain, Pencil, Type, Wrench } from 'lucide-react';
 import type { Settings } from '../types';
+import { useDismiss } from '../hooks/useDismiss';
 import { updateSettings } from '../state/store';
 import { languages } from '../data/wordlists';
 import { Segmented } from './ui';
@@ -15,21 +16,7 @@ export function LanguagePicker({ language }: { language: Settings['language'] })
   const ref = useRef<HTMLDivElement>(null);
   const name = languages.find((l) => l.value === language)?.label ?? language;
 
-  useEffect(() => {
-    if (!open) return;
-    const onDown = (e: PointerEvent) => {
-      if (!ref.current?.contains(e.target as Node)) setOpen(false);
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpen(false);
-    };
-    document.addEventListener('pointerdown', onDown);
-    document.addEventListener('keydown', onKey);
-    return () => {
-      document.removeEventListener('pointerdown', onDown);
-      document.removeEventListener('keydown', onKey);
-    };
-  }, [open]);
+  useDismiss(open, () => setOpen(false), ref);
 
   return (
     <div ref={ref} className="relative flex justify-center">
@@ -65,10 +52,12 @@ export function LanguagePicker({ language }: { language: Settings['language'] })
   );
 }
 
+const MODES = [['time', Clock], ['words', Type], ['zen', Mountain], ['custom', FileText]] as const;
+const EXTRAS = [['punctuation', AtSign], ['numbers', Hash]] as const;
 const TIMES = [15, 30, 60, 120];
 const WORDS = [10, 25, 50, 100];
 
-export type BarMode = 'time' | 'words' | 'zen' | 'custom';
+export type BarMode = (typeof MODES)[number][0];
 
 export function ModeBar({
   settings,
@@ -101,27 +90,19 @@ export function ModeBar({
     <div className="focus-hide mx-auto mb-10 flex max-w-full flex-wrap items-center justify-center gap-2 text-xs">
       {(mode === 'time' || mode === 'words') && (
         <div className={group}>
-          <button type="button" aria-pressed={settings.punctuation} className={btn(settings.punctuation)} onClick={() => updateSettings({ punctuation: !settings.punctuation })}>
-            <AtSign size={12} aria-hidden="true" /> punctuation
-          </button>
-          <button type="button" aria-pressed={settings.numbers} className={btn(settings.numbers)} onClick={() => updateSettings({ numbers: !settings.numbers })}>
-            <Hash size={12} aria-hidden="true" /> numbers
-          </button>
+          {EXTRAS.map(([k, Icon]) => (
+            <button key={k} type="button" aria-pressed={settings[k]} className={btn(settings[k])} onClick={() => updateSettings({ [k]: !settings[k] })}>
+              <Icon size={12} aria-hidden="true" /> {k}
+            </button>
+          ))}
         </div>
       )}
       <div className={group}>
-        <button type="button" aria-pressed={mode === 'time'} className={btn(mode === 'time')} onClick={() => setMode('time')}>
-          <Clock size={12} aria-hidden="true" /> time
-        </button>
-        <button type="button" aria-pressed={mode === 'words'} className={btn(mode === 'words')} onClick={() => setMode('words')}>
-          <Type size={12} aria-hidden="true" /> words
-        </button>
-        <button type="button" aria-pressed={mode === 'zen'} className={btn(mode === 'zen')} onClick={() => setMode('zen')}>
-          <Mountain size={12} aria-hidden="true" /> zen
-        </button>
-        <button type="button" aria-pressed={mode === 'custom'} className={btn(mode === 'custom')} onClick={() => setMode('custom')}>
-          <FileText size={12} aria-hidden="true" /> custom
-        </button>
+        {MODES.map(([m, Icon]) => (
+          <button key={m} type="button" aria-pressed={mode === m} className={btn(mode === m)} onClick={() => setMode(m)}>
+            <Icon size={12} aria-hidden="true" /> {m}
+          </button>
+        ))}
       </div>
       {mode === 'custom' && onEditCustom && (
         <div className={group}>

@@ -48,12 +48,9 @@ export const levels = (['Beginner', 'Intermediate', 'Advanced'] as const).map((l
   return { level, categories: cats, lessonCount: cats.reduce((n, c) => n + c.lessons.length, 0) };
 });
 
-const targets = (pick: (l: Lesson) => number) => {
-  const v = lessons.map(pick);
-  return { min: Math.min(...v), max: Math.max(...v) };
-};
-export const lessonWpmRange = targets((l) => l.targetWpm);
-export const lessonAccuracyRange = targets((l) => l.targetAccuracy);
+const range = (v: number[]) => ({ min: Math.min(...v), max: Math.max(...v) });
+export const lessonWpmRange = range(lessons.map((l) => l.targetWpm));
+export const lessonAccuracyRange = range(lessons.map((l) => l.targetAccuracy));
 
 /** Which finger types which key on the lesson keyboard (US QWERTY), from the same table the on-screen keyboard uses. */
 export const fingerMap: { finger: string; keys: string[] }[] = (() => {
@@ -74,7 +71,6 @@ export const wordPresets = BOARDS.filter(([m]) => m === 'words').map(([, n]) => 
 export const daily = (() => {
   const start = Date.UTC(2026, 0, 1);
   const days = Array.from({ length: 730 }, (_, i) => dailyChallenge(new Date(start + i * 86_400_000).toISOString().slice(0, 10)));
-  const range = (v: number[]) => ({ min: Math.min(...v), max: Math.max(...v) });
   return {
     words: range(days.map((d) => d.words.length)),
     wpm: range(days.map((d) => d.targetWpm)),

@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
 import { Button, Card, Notice, PageTitle, Segmented, Toggle } from '../components/ui';
 import { languages } from '../data/wordlists';
+import { titleCase } from '../domain/format';
 import { emptyProgress } from '../persistence/storage';
 import { loadProfile, useAuth } from '../state/auth';
 import { progressStore, updateSettings, useSettings } from '../state/store';
-import { updateProfile } from '../services/social';
+import { updateProfile, type ProfilePatch } from '../services/social';
 import { AccountDataSettings, AccountSettings, GuestAccountSettings } from '../components/AccountSettings';
 import { errorMessage } from '../services/supabase';
 import type { Settings } from '../types';
@@ -18,6 +19,23 @@ function Row({ title, description, children }: { title: string; description?: st
       </div>
       {children}
     </div>
+  );
+}
+
+type Choices = Pick<Settings, 'theme' | 'fontFamily' | 'caretStyle' | 'reducedMotion' | 'keyboard' | 'defaultMode' | 'timeDuration' | 'wordCount' | 'difficulty' | 'language' | 'sound'>;
+
+/** A row that picks one value of a setting. Plain values are their own labels. */
+function Choice<K extends keyof Choices>({ name, title, description, options }: { name: K; title: string; description?: string; options: (Choices[K] | { value: Choices[K]; label: string })[] }) {
+  const value: Choices[K] = useSettings()[name];
+  return (
+    <Row title={title} description={description}>
+      <Segmented
+        label={title}
+        value={value}
+        onChange={(v) => updateSettings({ [name]: v } as Partial<Settings>)}
+        options={options.map((o) => (typeof o === 'object' ? o : { value: o, label: titleCase(String(o)) }))}
+      />
+    </Row>
   );
 }
 
@@ -37,19 +55,14 @@ export default function SettingsPage() {
 
   // Signed in, the server profile is the source of truth; the toggles show it and write to it.
   // Signed out, they show what a new account starts with.
-  const privacy = auth.profile
-    ? { publicProfile: auth.profile.is_public, showOnLeaderboard: auth.profile.show_on_leaderboard }
-    : { publicProfile: true, showOnLeaderboard: true };
+  const { is_public, show_on_leaderboard } = auth.profile ?? { is_public: true, show_on_leaderboard: true };
 
-  const setPrivacy = async (patch: { publicProfile?: boolean; showOnLeaderboard?: boolean }) => {
+  const setPrivacy = async (patch: ProfilePatch) => {
     if (!auth.user || privacyBusy) return;
     setPrivacyErr(null);
     setPrivacyBusy(true);
     try {
-      await updateProfile(auth.user.id, {
-        ...(patch.publicProfile !== undefined && { is_public: patch.publicProfile }),
-        ...(patch.showOnLeaderboard !== undefined && { show_on_leaderboard: patch.showOnLeaderboard }),
-      });
+      await updateProfile(auth.user.id, patch);
       await loadProfile();
     } catch (e) {
       setPrivacyErr(errorMessage(e));
@@ -75,26 +88,16 @@ export default function SettingsPage() {
       <Card>
         <h2 id="appearance" className="mb-2 text-lg font-medium text-text">Appearance</h2>
         <div className="divide-y divide-surface-2">
-          <Row title="Theme">
-            <Segmented label="Theme" value={s.theme} onChange={set('theme')} options={[{ value: 'frog', label: 'Frog' }, { value: 'swamp', label: 'Swamp' }, { value: 'lily', label: 'Lily (light)' }]} />
-          </Row>
-          <Row title="Font family">
-            <Segmented label="Font family" value={s.fontFamily} onChange={set('fontFamily')} options={[{ value: 'mono', label: 'Mono' }, { value: 'sans', label: 'Sans' }, { value: 'serif', label: 'Serif' }]} />
-          </Row>
+          <Choice name="theme" title="Theme" options={['frog', 'swamp', { value: 'lily', label: 'Lily (light)' }]} />
+          <Choice name="fontFamily" title="Font family" options={['mono', 'sans', 'serif']} />
           <Row title="Font size" description={`${s.fontSize.toFixed(2)} rem`}>
             <input type="range" aria-label="Font size" min={1} max={3.5} step={0.25} value={s.fontSize} onChange={(e) => set('fontSize')(Number(e.target.value))} className="w-48 accent-[var(--ft-brand)]" />
           </Row>
-          <Row title="Caret style">
-            <Segmented label="Caret style" value={s.caretStyle} onChange={set('caretStyle')} options={[{ value: 'line', label: 'Line' }, { value: 'block', label: 'Block' }, { value: 'underline', label: 'Underline' }, { value: 'off', label: 'Off' }]} />
-          </Row>
+          <Choice name="caretStyle" title="Caret style" options={['line', 'block', 'underline', 'off']} />
           <Toggle label="Frog Cursor" description="Use the FrogType frog as your cursor during typing tests, in place of the caret style above." checked={s.frogCursor} onChange={set('frogCursor')} />
-          <Row title="Reduced motion" description="System follows your OS setting.">
-            <Segmented label="Reduced motion" value={s.reducedMotion} onChange={set('reducedMotion')} options={[{ value: 'system', label: 'System' }, { value: 'on', label: 'On' }, { value: 'off', label: 'Off' }]} />
-          </Row>
+          <Choice name="reducedMotion" title="Reduced motion" description="System follows your OS setting." options={['system', 'on', 'off']} />
           <Toggle label="Live WPM" description="Show speed and accuracy while typing in lessons, drills and the daily challenge." checked={s.showLiveWpm} onChange={set('showLiveWpm')} />
-          <Row title="Lesson keyboard" description="On-screen keyboard that lights up the next key in lessons.">
-            <Segmented label="Lesson keyboard" value={s.keyboard} onChange={set('keyboard')} options={[{ value: 'full', label: 'Full' }, { value: 'compact', label: 'Compact' }, { value: 'off', label: 'Off' }]} />
-          </Row>
+          <Choice name="keyboard" title="Lesson keyboard" description="On-screen keyboard that lights up the next key in lessons." options={['full', 'compact', 'off']} />
           <Toggle label="Finger guide" description="Shade each hand's keys and name the finger for the next key." checked={s.fingerGuide} onChange={set('fingerGuide')} />
         </div>
       </Card>
@@ -102,26 +105,14 @@ export default function SettingsPage() {
       <Card>
         <h2 id="test" className="mb-2 text-lg font-medium text-text">Test</h2>
         <div className="divide-y divide-surface-2">
-          <Row title="Default mode">
-            <Segmented label="Default mode" value={s.defaultMode} onChange={set('defaultMode')} options={[{ value: 'time', label: 'Time' }, { value: 'words', label: 'Words' }]} />
-          </Row>
-          <Row title="Test duration" description="Seconds, for time mode">
-            <Segmented label="Test duration" value={s.timeDuration} onChange={set('timeDuration')} options={[15, 30, 60, 120].map((v) => ({ value: v, label: String(v) }))} />
-          </Row>
-          <Row title="Word count" description="For words mode">
-            <Segmented label="Word count" value={s.wordCount} onChange={set('wordCount')} options={[10, 25, 50, 100].map((v) => ({ value: v, label: String(v) }))} />
-          </Row>
-          <Row title="Difficulty" description="Easy: short words. Hard: long and uncommon words.">
-            <Segmented label="Difficulty" value={s.difficulty} onChange={set('difficulty')} options={[{ value: 'easy', label: 'Easy' }, { value: 'normal', label: 'Normal' }, { value: 'hard', label: 'Hard' }]} />
-          </Row>
-          <Row title="Language">
-            <Segmented label="Language" value={s.language} onChange={set('language')} options={languages} />
-          </Row>
+          <Choice name="defaultMode" title="Default mode" options={['time', 'words']} />
+          <Choice name="timeDuration" title="Test duration" description="Seconds, for time mode" options={[15, 30, 60, 120]} />
+          <Choice name="wordCount" title="Word count" description="For words mode" options={[10, 25, 50, 100]} />
+          <Choice name="difficulty" title="Difficulty" description="Easy: short words. Hard: long and uncommon words." options={['easy', 'normal', 'hard']} />
+          <Choice name="language" title="Language" options={languages} />
           <Toggle label="Punctuation" checked={s.punctuation} onChange={set('punctuation')} />
           <Toggle label="Numbers" checked={s.numbers} onChange={set('numbers')} />
-          <Row title="Sound effects">
-            <Segmented label="Sound effects" value={s.sound} onChange={set('sound')} options={[{ value: 'off', label: 'Off' }, { value: 'click', label: 'Click' }, { value: 'soft', label: 'Soft' }]} />
-          </Row>
+          <Choice name="sound" title="Sound effects" options={['off', 'click', 'soft']} />
         </div>
       </Card>
 
@@ -133,8 +124,8 @@ export default function SettingsPage() {
           <p className="mb-2 text-sm text-sub">New accounts start with both on; change them here once you sign in. Without an account your results and settings are not uploaded.</p>
         )}
         <fieldset disabled={!auth.profile} aria-busy={privacyBusy} className="disabled:opacity-60 [&:disabled_label]:cursor-default">
-          <Toggle label="Public profile" description="Others can view your username, avatar, bio, stats and achievements." checked={privacy.publicProfile} onChange={(v) => void setPrivacy({ publicProfile: v })} />
-          <Toggle label="Show me on leaderboards" description="Your username and best ranked results appear on global and friends boards." checked={privacy.showOnLeaderboard} onChange={(v) => void setPrivacy({ showOnLeaderboard: v })} />
+          <Toggle label="Public profile" description="Others can view your username, avatar, bio, stats and achievements." checked={is_public} onChange={(v) => void setPrivacy({ is_public: v })} />
+          <Toggle label="Show me on leaderboards" description="Your username and best ranked results appear on global and friends boards." checked={show_on_leaderboard} onChange={(v) => void setPrivacy({ show_on_leaderboard: v })} />
         </fieldset>
         {privacyErr && <Notice tone="warn">{privacyErr}</Notice>}
       </Card>

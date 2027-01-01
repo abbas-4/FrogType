@@ -1,7 +1,7 @@
 import type { Metadata, Viewport } from 'next';
 import Link from 'next/link';
 import { Logo } from '@/components/Logo';
-import { docs, navGroups } from '@/lib/content';
+import { getDoc, navGroups } from '@/lib/content';
 import { PRODUCT_URL, REPO_URL, SITE_NAME, SITE_URL, product } from '@/lib/site';
 import './globals.css';
 
@@ -15,8 +15,6 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = { themeColor: '#16191d', colorScheme: 'dark' };
 
-const navLabel = (path: string) => docs.find((d) => d.path === path)!.nav;
-
 function Sidebar() {
   return (
     <nav aria-label="Documentation" className="text-sm">
@@ -27,7 +25,7 @@ function Sidebar() {
             {g.paths.map((p) => (
               <li key={p}>
                 <Link href={p} className="block rounded-md px-2 py-1 text-text/80 hover:bg-surface-2 hover:text-text">
-                  {navLabel(p)}
+                  {getDoc(p)!.nav}
                 </Link>
               </li>
             ))}

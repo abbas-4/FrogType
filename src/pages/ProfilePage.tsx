@@ -8,6 +8,7 @@ import { ResendButton } from '../components/AuthForm';
 import { Field } from '../components/forms';
 import { Button, Card, Notice, Stat } from '../components/ui';
 import { achievements, practiceTotals } from '../domain/achievements';
+import { formatDay } from '../domain/format';
 import { levelFromXp, totalXp } from '../domain/progression';
 import { formatDuration, summarize, type Summary } from '../domain/stats';
 import { useAuth } from '../state/auth';
@@ -16,8 +17,6 @@ import { pushToast } from '../state/toasts';
 import { isSupabaseConfigured, landingAuth } from '../services/supabase';
 import { getDecision, offerMigrationAgain, syncNow, useSync } from '../services/sync';
 import type { Progress, TestResult } from '../types';
-
-const day = (iso: string) => new Date(iso).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
 
 export default function ProfilePage() {
   const progress = useProgress();
@@ -52,7 +51,7 @@ export default function ProfilePage() {
             <h1 className="text-2xl font-semibold break-words text-text">{name}</h1>
             {profile?.bio && <p className="mt-1 text-sm break-words text-text/90">{profile.bio}</p>}
             <p className="mt-1 text-sm text-sub">
-              {profile ? `Joined ${day(profile.created_at)}` : firstTest ? `Local progress since ${day(firstTest)}` : 'No tests yet'}
+              {profile ? `Joined ${formatDay(profile.created_at)}` : firstTest ? `Local progress since ${formatDay(firstTest)}` : 'No tests yet'}
             </p>
             <div className="mt-3 flex max-w-sm items-center gap-3 text-sm text-sub" aria-label={`Level ${lvl.level}, ${xp} XP total, ${lvl.into} of ${lvl.needed} XP to the next level`}>
               <span className="text-text tabular-nums">Level {lvl.level}</span>
@@ -255,7 +254,7 @@ function AchievementsPreview({ unlocked }: { unlocked: Progress['achievements'] 
                 <AchievementIcon icon={a.icon} size={24} unlocked />
               </span>
               <span className="min-w-0 flex-1 truncate text-text">{a.title}</span>
-              <span className="shrink-0 text-xs text-sub">{day(unlocked[a.id]!)}</span>
+              <span className="shrink-0 text-xs text-sub">{formatDay(unlocked[a.id]!)}</span>
             </li>
           ))}
         </ul>

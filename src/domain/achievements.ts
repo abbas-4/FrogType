@@ -1,3 +1,4 @@
+import { mean } from '../engine/metrics';
 import type { Progress, TestResult } from '../types';
 import { lessonIds } from './lessonIds';
 
@@ -109,7 +110,7 @@ function biggestLeap(p: Progress): number {
 
 function lastAccuracy(p: Progress, n: number): { count: number; avg: number } {
   const last = valid(p).slice(-n);
-  return { count: last.length, avg: last.length ? last.reduce((s, t) => s + t.accuracy, 0) / last.length : 0 };
+  return { count: last.length, avg: mean(last.map((t) => t.accuracy)) };
 }
 
 function longestPerfectRun(p: Progress): number {

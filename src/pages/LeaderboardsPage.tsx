@@ -1,22 +1,13 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { UserPlus } from 'lucide-react';
-import { Button, Notice, PageTitle } from '../components/ui';
+import { Button, Message, Notice, PageTitle, type Msg } from '../components/ui';
+import { RANKED } from '../domain/leaderboard';
 import { useAuth } from '../state/auth';
 import { getLeaderboard, listFriends, removeFriend, respondFriendRequest, sendFriendRequest, type Friend, type LeaderboardRow } from '../services/social';
 import { errorMessage, isSupabaseConfigured } from '../services/supabase';
 
-const BOARDS = [
-  { value: 'time-15', label: 'time 15' },
-  { value: 'time-30', label: 'time 30' },
-  { value: 'time-60', label: 'time 60' },
-  { value: 'time-120', label: 'time 120' },
-  { value: 'words-10', label: 'words 10' },
-  { value: 'words-25', label: 'words 25' },
-  { value: 'words-50', label: 'words 50' },
-  { value: 'words-100', label: 'words 100' },
-] as const;
-type Board = (typeof BOARDS)[number]['value'];
+const BOARDS = (['time', 'words'] as const).flatMap((mode) => RANKED[mode].map((n) => ({ value: `${mode}-${n}`, label: `${mode} ${n}` })));
 
 /** Column header and the breakpoint it shows from: mode and duration repeat the selected board, so they go first on small screens. */
 const COLUMNS = [['#', 'w-12'], ['user', ''], ['wpm', ''], ['accuracy', ''], ['mode', 'hidden md:table-cell'], ['duration', 'hidden md:table-cell'], ['date', 'hidden sm:table-cell']] as const;
@@ -47,7 +38,7 @@ function Tabs<T extends string>({ label, options, value, onChange }: { label: st
 export default function LeaderboardsPage() {
   const auth = useAuth();
   const [scope, setScope] = useState<'global' | 'friends'>('global');
-  const [board, setBoard] = useState<Board>('time-60');
+  const [board, setBoard] = useState('time-60');
   const [friendsChanged, setFriendsChanged] = useState(0); // the friends board depends on who is a friend
   const queryKey = `${scope}:${board}:${auth.user?.id ?? ''}:${scope === 'friends' ? friendsChanged : ''}`;
   const [data, setData] = useState<{ key: string; rows: LeaderboardRow[] | null; err: string | null }>({ key: '', rows: null, err: null });
@@ -147,7 +138,7 @@ export default function LeaderboardsPage() {
 function FriendsPanel({ onChange }: { onChange: () => void }) {
   const [friends, setFriends] = useState<Friend[] | null>(null);
   const [name, setName] = useState('');
-  const [msg, setMsg] = useState<{ text: string; tone: 'info' | 'warn' } | null>(null);
+  const [msg, setMsg] = useState<Msg>(null);
 
   const refresh = useCallback(() => listFriends().then(setFriends, (e) => setMsg({ text: errorMessage(e), tone: 'warn' })), []);
   useEffect(() => {
@@ -192,7 +183,7 @@ function FriendsPanel({ onChange }: { onChange: () => void }) {
         />
         <Button type="submit"><UserPlus size={16} aria-hidden="true" /> Add</Button>
       </form>
-      {msg && <div className="mt-3 max-w-md"><Notice tone={msg.tone}>{msg.text}</Notice></div>}
+      {msg && <div className="mt-3 max-w-md"><Message msg={msg} /></div>}
       {friends === null ? null : friends.length === 0 ? (
         <p className="mt-4 text-sm text-sub">No friends yet. Add someone by username to see how you compare.</p>
       ) : (

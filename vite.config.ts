@@ -2,6 +2,7 @@ import { defineConfig, loadEnv, type Connect, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import type { ServerResponse } from 'node:http';
 import { dirname, join, resolve } from 'node:path';
 
 import { categories, keyFingers, lessons } from './src/domain/lessons.ts';
@@ -238,7 +239,7 @@ function seoPages(): Plugin {
           if (!out.includes(from)) throw new Error(`frogtype-seo-pages: "${from}" not found in index.html`);
           out = out.replaceAll(from, to);
         }
-        if (page.component) out = out.replace('</head>', () => `${preloads(page.component, html)}</head>`);
+        out = out.replace('</head>', () => `${preloads(page.component, html)}</head>`);
         if (page.path === 'about') out = out.replace('</head>', () => `  <script type="application/ld+json">${JSON.stringify(ABOUT_JSON_LD)}</script>\n  </head>`);
         // /leaderboards is served by api/leaderboards.ts, which reads its page from outside the output folder (see templateFor)
         const file = page.path === 'leaderboards' ? templateFor(dir) : join(dir, page.path, 'index.html');
@@ -321,6 +322,13 @@ function securityPolicy(supabaseUrl: string | undefined, captcha: boolean) {
   };
 }
 
+/** Sends a Vercel function's answer from a dev or preview server. */
+async function reply(res: ServerResponse, answer: Promise<Response>, headers: Record<string, string> = {}) {
+  const r = await answer;
+  res.writeHead(r.status, { ...headers, ...Object.fromEntries(r.headers) });
+  res.end(await r.text());
+}
+
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), 'VITE_');
   const policy = securityPolicy(env.VITE_SUPABASE_URL, Boolean(env.VITE_TURNSTILE_SITE_KEY?.trim()));
@@ -333,12 +341,7 @@ export default defineConfig(({ mode }) => {
   // /api/players runs the Vercel function's code in dev and preview, so the app and e2e see the same extra rows.
   const playersApi: Connect.NextHandleFunction = (req, res, next) => {
     if (req.url?.split('?')[0] !== '/api/players') return next();
-    playersResponse(new URL(req.url, 'http://localhost'), { url: env.VITE_SUPABASE_URL, key: env.VITE_SUPABASE_ANON_KEY })
-      .then(async (r) => {
-        res.writeHead(r.status, Object.fromEntries(r.headers));
-        res.end(await r.text());
-      })
-      .catch(next);
+    reply(res, playersResponse(new URL(req.url, 'http://localhost'), { url: env.VITE_SUPABASE_URL, key: env.VITE_SUPABASE_ANON_KEY })).catch(next);
   };
   // vite preview mirrors vercel.json's /leaderboards rewrite to the function, so e2e exercises the same code.
   const leaderboardsPreview: Plugin = {
@@ -351,13 +354,8 @@ export default defineConfig(({ mode }) => {
       server.middlewares.use(playersApi);
       server.middlewares.use((req, res, next) => {
         if (req.url?.split('?')[0] !== '/leaderboards') return next();
-        leaderboardsResponse(readFileSync(template, 'utf8'))
-          .then(async (r) => {
-            // this runs before vite's preview.headers middleware, so add them here
-            res.writeHead(r.status, { ...policy.headers, ...Object.fromEntries(r.headers) });
-            res.end(await r.text());
-          })
-          .catch(next);
+        // this runs before vite's preview.headers middleware, so add them here
+        reply(res, leaderboardsResponse(readFileSync(template, 'utf8')), policy.headers).catch(next);
       });
     },
   };

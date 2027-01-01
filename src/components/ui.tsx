@@ -1,4 +1,6 @@
 import type { ReactNode } from 'react';
+import { Link } from 'react-router-dom';
+import { ArrowLeft } from 'lucide-react';
 
 export function Card({ children, className = '' }: { children: ReactNode; className?: string }) {
   return <section className={`rounded-lg bg-surface p-5 ${className}`}>{children}</section>;
@@ -117,5 +119,17 @@ export function Notice({ children, tone = 'info' }: { children: ReactNode; tone?
     <div role="status" className={`rounded-lg border px-4 py-3 text-sm ${tone === 'warn' ? 'border-error/40 text-error' : 'border-surface-2 text-sub'}`}>
       {children}
     </div>
+  );
+}
+
+export type Msg = { text: string; tone: 'info' | 'warn' } | null;
+/** The outcome of a form or action, once there is one. */
+export const Message = ({ msg }: { msg: Msg }) => msg && <Notice tone={msg.tone}>{msg.text}</Notice>;
+
+export function BackLink({ to, children }: { to: string; children: ReactNode }) {
+  return (
+    <Link to={to} className="mb-6 inline-flex items-center gap-1 text-sm text-sub hover:text-text">
+      <ArrowLeft size={16} /> {children}
+    </Link>
   );
 }

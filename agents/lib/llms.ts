@@ -1,14 +1,12 @@
-import { docs, navGroups } from './content';
+import { getDoc, navGroups } from './content';
 import { docToMarkdown, plain } from './doc';
 import { counts } from './facts';
 import { ONE_LINER, PRODUCT_URL, REPO_URL, SITE_URL, abs, product } from './site';
 
-const titleOf = (path: string) => docs.find((d) => d.path === path)!;
-
 /** llmstxt.org format: H1, blockquote summary, then H2 sections of links. Built from the same docs as the pages. */
 export function llmsTxt() {
   const groups = navGroups.map(
-    (g) => `## ${g.title}\n\n${g.paths.map((p) => `- [${titleOf(p).h1}](${abs(p)}): ${plain(titleOf(p).description)}`).join('\n')}`,
+    (g) => `## ${g.title}\n\n${g.paths.map((p) => `- [${getDoc(p)!.h1}](${abs(p)}): ${plain(getDoc(p)!.description)}`).join('\n')}`,
   );
   return `# FrogType
 
@@ -37,7 +35,7 @@ ${groups.join('\n\n')}
 /** Every page of the site in sidebar order, as one Markdown document. */
 export function llmsFullTxt() {
   const order = navGroups.flatMap((g) => g.paths);
-  const body = order.map((p) => docToMarkdown(titleOf(p), 2)).join('\n\n---\n\n');
+  const body = order.map((p) => docToMarkdown(getDoc(p)!, 2)).join('\n\n---\n\n');
   return `# FrogType: complete knowledge base
 
 > ${ONE_LINER}

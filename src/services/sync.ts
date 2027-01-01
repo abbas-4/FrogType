@@ -1,14 +1,13 @@
-import { useSyncExternalStore } from 'react';
 import type { User } from '@supabase/supabase-js';
 import { authStore, onSignedIn } from '../state/auth';
-import { progressOwner, progressStore } from '../state/store';
-import { emptyProgress, loadProgress, saveProgress } from '../persistence/storage';
+import { createStore, progressOwner, progressStore, useStore } from '../state/store';
+import { emptyProgress, loadProgress, safeLocal, saveProgress } from '../persistence/storage';
 import type { TestResult } from '../types';
 import { refreshAchievements } from './achievements';
 import { importTests, mergeSnapshot, pullCloud, submitTest, syncProgress } from './cloud';
 import { errorMessage, pinnedClient, supabase } from './supabase';
 
-export interface SyncState {
+interface SyncState {
   status: 'idle' | 'syncing' | 'error' | 'offline';
   message: string | null;
   lastSyncAt: string | null;
@@ -17,44 +16,15 @@ export interface SyncState {
 }
 
 const initial: SyncState = { status: 'idle', message: null, lastSyncAt: null, migrationOffer: null };
-let state: SyncState = initial;
-const listeners = new Set<() => void>();
-const set = (p: Partial<SyncState>) => {
-  state = { ...state, ...p };
-  listeners.forEach((l) => l());
-};
-export const useSync = () =>
-  useSyncExternalStore(
-    (l) => {
-      listeners.add(l);
-      return () => listeners.delete(l);
-    },
-    () => state,
-  );
-export const getSyncState = () => state;
+const store = createStore(initial);
+const set = (p: Partial<SyncState>) => store.set((s) => ({ ...s, ...p }));
+export const useSync = () => useStore(store);
+export const getSyncState = store.get;
 
 const decisionKey = (uid: string) => `frogtype:migration:${uid}`;
-export const getDecision = (uid: string) => {
-  try {
-    return localStorage.getItem(decisionKey(uid));
-  } catch {
-    return null;
-  }
-};
-const setDecision = (uid: string, v: 'done' | 'declined') => {
-  try {
-    localStorage.setItem(decisionKey(uid), v);
-  } catch {
-    /* ignore */
-  }
-};
-export const clearDecision = (uid: string) => {
-  try {
-    localStorage.removeItem(decisionKey(uid));
-  } catch {
-    /* ignore */
-  }
-};
+export const getDecision = (uid: string) => safeLocal.get(decisionKey(uid));
+const setDecision = (uid: string, v: 'done' | 'declined') => safeLocal.set(decisionKey(uid), v);
+export const clearDecision = (uid: string) => safeLocal.remove(decisionKey(uid));
 
 // ---------------------------------------------------------------- FT-03: identity generations
 // Every session identity change bumps the generation. Async work captures (generation, user id) when it starts and
@@ -106,7 +76,7 @@ export async function syncNow(recentOnly = false): Promise<void> {
     again = true;
     return;
   }
-  if (typeof navigator !== 'undefined' && !navigator.onLine) return set({ status: 'offline', message: 'Offline — results are saved locally and will sync later.' });
+  if (!navigator.onLine) return set({ status: 'offline', message: 'Offline — results are saved locally and will sync later.' });
   runningGen = generation;
   const myGen = generation;
   try {
@@ -134,7 +104,8 @@ export async function syncNow(recentOnly = false): Promise<void> {
     await syncProgress(run.api);
     if (!run.current()) return;
     // an hour of overlap absorbs a wrong device clock; no cloud copy here (local data was cleared) needs the full history
-    const since = recentOnly && state.lastSyncAt && progressStore.get().cloud ? new Date(Date.parse(state.lastSyncAt) - 3_600_000).toISOString() : undefined;
+    const { lastSyncAt } = store.get();
+    const since = recentOnly && lastSyncAt && progressStore.get().cloud ? new Date(Date.parse(lastSyncAt) - 3_600_000).toISOString() : undefined;
     const cloud = await pullCloud(run.uid, run.api, since);
     if (!run.current()) return;
     const onServer = new Set(cloud.tests.map((t) => t.id));
@@ -228,5 +199,5 @@ export function offerMigrationAgain(): void {
 
 if (supabase) {
   onSignedIn((u) => void handleSignIn(u));
-  if (typeof window !== 'undefined') window.addEventListener('online', () => void syncNow());
+  window.addEventListener('online', () => void syncNow());
 }

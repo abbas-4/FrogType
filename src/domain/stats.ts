@@ -1,5 +1,7 @@
+import { mean } from '../engine/metrics';
 import type { TestResult } from '../types';
 import { addDays, localDay } from './dates';
+import { activityDays } from './recordResult';
 import { calcStreaks } from './streaks';
 
 export type Range = '7d' | '30d' | '90d' | 'all';
@@ -11,8 +13,6 @@ export function filterRange(history: TestResult[], range: Range, now: Date): Tes
   const cutoff = now.getTime() - days * 86400000;
   return valid.filter((t) => Date.parse(t.createdAt) >= cutoff);
 }
-
-const avg = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0);
 
 export interface Summary {
   tests: number;
@@ -28,18 +28,18 @@ export interface Summary {
 }
 
 export function summarize(tests: TestResult[], allHistory: TestResult[], now: Date): Summary {
-  const streaks = calcStreaks(allHistory.filter((t) => t.valid).map((t) => localDay(t.createdAt)), localDay(now));
+  const streaks = calcStreaks(activityDays(allHistory), localDay(now));
   const n = Math.min(10, Math.floor(tests.length / 2));
   return {
     tests: tests.length,
-    avgWpm: avg(tests.map((t) => t.wpm)),
+    avgWpm: mean(tests.map((t) => t.wpm)),
     bestWpm: tests.reduce((m, t) => Math.max(m, t.wpm), 0),
-    avgAccuracy: avg(tests.map((t) => t.accuracy)),
+    avgAccuracy: mean(tests.map((t) => t.accuracy)),
     totalMs: tests.reduce((a, t) => a + t.durationMs, 0),
     totalWords: tests.reduce((a, t) => a + t.wordsTyped, 0),
     currentStreak: streaks.current,
     longestStreak: streaks.longest,
-    improvement: tests.length >= 10 ? avg(tests.slice(-n).map((t) => t.wpm)) - avg(tests.slice(0, n).map((t) => t.wpm)) : null,
+    improvement: tests.length >= 10 ? mean(tests.slice(-n).map((t) => t.wpm)) - mean(tests.slice(0, n).map((t) => t.wpm)) : null,
   };
 }
 
@@ -51,12 +51,10 @@ export function dailyActivity(tests: TestResult[], now: Date, days: number) {
     byDay.set(d, (byDay.get(d) ?? 0) + 1);
   }
   const today = localDay(now);
-  const out = [];
-  for (let i = days - 1; i >= 0; i--) {
-    const d = addDays(today, -i);
-    out.push({ day: d.slice(5), tests: byDay.get(d) ?? 0 });
-  }
-  return out;
+  return Array.from({ length: days }, (_, i) => {
+    const d = addDays(today, i - days + 1);
+    return { day: d.slice(5), tests: byDay.get(d) ?? 0 };
+  });
 }
 
 function isoWeek(d: Date): string {
@@ -78,7 +76,7 @@ export function groupProgress(tests: TestResult[], by: 'week' | 'month') {
   }
   return [...groups.entries()]
     .sort(([a], [b]) => a.localeCompare(b))
-    .map(([period, wpms]) => ({ period, wpm: Math.round(avg(wpms) * 10) / 10 }));
+    .map(([period, wpms]) => ({ period, wpm: Math.round(mean(wpms) * 10) / 10 }));
 }
 
 export function formatDuration(ms: number): string {

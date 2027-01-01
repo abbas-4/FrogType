@@ -1,22 +1,16 @@
 import { useSyncExternalStore } from 'react';
 import type { Progress, Settings } from '../types';
-import {
-  loadProgress,
-  loadSettings,
-  progressKey,
-  saveProgress,
-  saveSettings,
-  SETTINGS_KEY,
-} from '../persistence/storage';
+import { loadProgress, loadSettings, progressKey, saveProgress, saveSettings, SETTINGS_KEY } from '../persistence/storage';
 
-function createStore<T>(initial: T, persist: (v: T) => T | void) {
+/** Shared state outside React. `persist` may return a slimmed-down value to keep instead. */
+export function createStore<T>(initial: T, persist?: (v: T) => T | void) {
   let state = initial;
   const listeners = new Set<() => void>();
   return {
     get: () => state,
     set(next: T | ((prev: T) => T), save = true) {
       state = typeof next === 'function' ? (next as (p: T) => T)(state) : next;
-      if (save) state = persist(state) ?? state;
+      if (save) state = persist?.(state) ?? state;
       listeners.forEach((l) => l());
     },
     subscribe(l: () => void) {
@@ -25,6 +19,8 @@ function createStore<T>(initial: T, persist: (v: T) => T | void) {
     },
   };
 }
+
+export const useStore = <T>(store: { get: () => T; subscribe: (l: () => void) => () => void }): T => useSyncExternalStore(store.subscribe, store.get);
 
 /** Account whose progress is active: null = guest. Changed only by the auth layer when the session identity changes. */
 let owner: string | null = null;
@@ -49,13 +45,8 @@ if (typeof window !== 'undefined') {
   });
 }
 
-export function useSettings(): Settings {
-  return useSyncExternalStore(settingsStore.subscribe, settingsStore.get);
-}
-
-export function useProgress(): Progress {
-  return useSyncExternalStore(progressStore.subscribe, progressStore.get);
-}
+export const useSettings = () => useStore(settingsStore);
+export const useProgress = () => useStore(progressStore);
 
 export function updateSettings(patch: Partial<Settings>) {
   settingsStore.set((s) => ({ ...s, ...patch }));

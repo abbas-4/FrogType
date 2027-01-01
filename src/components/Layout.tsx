@@ -1,10 +1,11 @@
 import { Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigationType } from 'react-router-dom';
-import { Heart, Info, LogOut, Menu, Settings as SettingsIcon, User, X } from 'lucide-react';
+import { Heart, Info, LogOut, Menu, Settings as SettingsIcon, User, X, type LucideIcon } from 'lucide-react';
 import { FrogIcon, Logo } from './Logo';
 import { BarsIcon, StairsIcon } from './navIcons';
 import { Avatar } from './Avatar';
 import { AccountMenu, GuestActions } from './AccountMenu';
+import { useDismiss } from '../hooks/useDismiss';
 import { useProgress, useSettings } from '../state/store';
 import { useToasts } from '../state/toasts';
 import { dismissSessionEnded, useAuth } from '../state/auth';
@@ -45,24 +46,17 @@ export function Layout() {
 
   // Mobile menu: focus the first item on open; Escape or a click outside closes it.
   useEffect(() => {
-    if (!menuOpen) return;
-    menuPanel.current?.querySelector('a')?.focus();
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
-      setMenuOpen(false);
-      menuButton.current?.focus();
-    };
-    const onPointer = (e: PointerEvent) => {
-      const t = e.target as Node;
-      if (!menuPanel.current?.contains(t) && !menuButton.current?.contains(t)) setMenuOpen(false);
-    };
-    document.addEventListener('keydown', onKey);
-    document.addEventListener('pointerdown', onPointer);
-    return () => {
-      document.removeEventListener('keydown', onKey);
-      document.removeEventListener('pointerdown', onPointer);
-    };
+    if (menuOpen) menuPanel.current?.querySelector('a')?.focus();
   }, [menuOpen]);
+  useDismiss(
+    menuOpen,
+    (byKey) => {
+      setMenuOpen(false);
+      if (byKey) menuButton.current?.focus();
+    },
+    menuPanel,
+    menuButton,
+  );
 
   // Opening another page starts at its top under its own title (Back keeps the browser's restored position; #hash pages scroll themselves).
   const navigation = useNavigationType();
@@ -251,35 +245,14 @@ export function Layout() {
                 </a>
               </li>
             )}
-            <li>
-              <NavLink to="/about" className={({ isActive }) => footerLink(isActive)}>
-                <Info size={12} aria-hidden="true" className="transition-colors group-hover:text-brand" />
-                About
-              </NavLink>
-            </li>
-            <li>
-              <NavLink to="/privacy" className={({ isActive }) => footerLink(isActive)}>
-                Privacy
-              </NavLink>
-            </li>
-            <li>
-              <NavLink to="/terms" className={({ isActive }) => footerLink(isActive)}>
-                Terms
-              </NavLink>
-            </li>
-            {/* the header has no account dropdown for guests */}
-            <li>
-              <NavLink to="/profile" className={({ isActive }) => footerLink(isActive)}>
-                <User size={12} aria-hidden="true" className="transition-colors group-hover:text-brand" />
-                Profile
-              </NavLink>
-            </li>
-            <li>
-              <NavLink to="/settings" className={({ isActive }) => footerLink(isActive)}>
-                <SettingsIcon size={12} aria-hidden="true" className="transition-colors group-hover:text-brand" />
-                Settings
-              </NavLink>
-            </li>
+            {footerLinks.map(({ to, label, icon: Icon }) => (
+              <li key={to}>
+                <NavLink to={to} className={({ isActive }) => footerLink(isActive)}>
+                  {Icon && <Icon size={12} aria-hidden="true" className="transition-colors group-hover:text-brand" />}
+                  {label}
+                </NavLink>
+              </li>
+            ))}
           </ul>
         </nav>
         <div className="flex flex-wrap gap-x-4 gap-y-1">
@@ -375,6 +348,14 @@ function MainNav() {
   );
 }
 
+const footerLinks: { to: string; label: string; icon?: LucideIcon }[] = [
+  { to: '/about', label: 'About', icon: Info },
+  { to: '/privacy', label: 'Privacy' },
+  { to: '/terms', label: 'Terms' },
+  // the header has no account dropdown for guests
+  { to: '/profile', label: 'Profile', icon: User },
+  { to: '/settings', label: 'Settings', icon: SettingsIcon },
+];
 const footerLink = (active: boolean) => `group flex items-center gap-1.5 rounded py-1 transition-colors ${active ? 'text-brand' : 'hover:text-text'}`;
 
 function LevelMeter({ level, progress }: { level: number; progress: number }) {
