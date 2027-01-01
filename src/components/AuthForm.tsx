@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { MailCheck } from 'lucide-react';
-import { Button, Notice } from './ui';
+import { Button, Message, type Msg } from './ui';
 import { Field, PasswordField, PasswordRules } from './forms';
 import { useUsernameStatus, usernameStatusText } from '../hooks/useUsernameStatus';
+import { useSubmit } from '../hooks/useSubmit';
 import { CAPTCHA_PENDING, useCaptcha } from './Captcha';
 import {
   checkUsername,
@@ -18,8 +19,6 @@ import {
   USERNAME_TAKEN,
 } from '../services/social';
 import { errorMessage, rememberSession } from '../services/supabase';
-
-type Msg = { text: string; tone: 'info' | 'warn' } | null;
 
 /** Seconds left on a countdown; `start(n)` restarts it. */
 function useCooldown(initial = 0): [number, (s: number) => void] {
@@ -41,28 +40,19 @@ const RESEND_LIMIT = 5;
 export function ResendButton({ email, initialCooldown = 60 }: { email: string; initialCooldown?: number }) {
   const [left, start] = useCooldown(initialCooldown);
   const [sent, setSent] = useState(0);
-  const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState<Msg>(null);
-  const captcha = useCaptcha();
+  const { busy, msg, setMsg, captcha, submit } = useSubmit();
   const exhausted = sent >= RESEND_LIMIT;
 
-  const resend = async () => {
-    if (!captcha.ready) return setMsg({ text: CAPTCHA_PENDING, tone: 'warn' });
-    setBusy(true);
-    setMsg(null);
-    try {
-      await resendConfirmation(email, captcha.token);
+  const resend = () =>
+    submit(async (token) => {
+      await resendConfirmation(email, token).catch((e: unknown) => {
+        start(60);
+        throw e;
+      });
       setSent((n) => n + 1);
       start(Math.min(60 * 2 ** sent, 600));
       setMsg({ text: 'If this address is waiting for confirmation, a new link is on its way. It can take a minute; check your spam folder too.', tone: 'info' });
-    } catch (e) {
-      start(60);
-      setMsg({ text: errorMessage(e), tone: 'warn' });
-    } finally {
-      captcha.reset(); // tokens are single-use
-      setBusy(false);
-    }
-  };
+    });
 
   return (
     <div className="space-y-2">
@@ -71,7 +61,7 @@ export function ResendButton({ email, initialCooldown = 60 }: { email: string; i
         {busy ? 'Sending…' : left > 0 ? `Resend email in ${left}s` : 'Resend confirmation email'}
       </Button>
       {exhausted && <p className="text-xs text-sub">You have requested several emails. Wait a while and check your spam folder before trying again.</p>}
-      {msg && <Notice tone={msg.tone}>{msg.text}</Notice>}
+      <Message msg={msg} />
     </div>
   );
 }
@@ -111,35 +101,33 @@ export function SignInForm() {
 
   return (
     <form onSubmit={submit} noValidate className="space-y-4" aria-label="Sign in" aria-busy={busy}>
-      <div className="space-y-4">
-        <Field
-          label="Email or username"
-          placeholder="Email or username"
-          type="text"
-          autoComplete="username"
-          autoCapitalize="none"
-          spellCheck={false}
-          required
-          value={login}
-          onChange={(e) => setLogin(e.target.value)}
-        />
-        <PasswordField label="Password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
-        <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-          <label className="flex items-center gap-2 text-sub">
-            <input type="checkbox" className="accent-[var(--ft-brand)]" checked={remember} onChange={(e) => setRemember(e.target.checked)} />
-            Keep me signed in
-          </label>
-          <Link to="/reset-password" className="text-sub underline-offset-2 hover:text-text hover:underline">
-            Forgot password?
-          </Link>
-        </div>
+      <Field
+        label="Email or username"
+        placeholder="Email or username"
+        type="text"
+        autoComplete="username"
+        autoCapitalize="none"
+        spellCheck={false}
+        required
+        value={login}
+        onChange={(e) => setLogin(e.target.value)}
+      />
+      <PasswordField label="Password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
+      <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+        <label className="flex items-center gap-2 text-sub">
+          <input type="checkbox" className="accent-[var(--ft-brand)]" checked={remember} onChange={(e) => setRemember(e.target.checked)} />
+          Keep me signed in
+        </label>
+        <Link to="/reset-password" className="text-sub underline-offset-2 hover:text-text hover:underline">
+          Forgot password?
+        </Link>
       </div>
       {!remember && <p className="-mt-2 text-xs text-sub">You'll be signed out when you close this tab. On a shared computer, use Sign out when you finish: it also removes your synced history from this browser.</p>}
       {captcha.widget}
       <Button type="submit" disabled={busy} className="w-full">
         {busy ? 'Signing in…' : 'Sign in'}
       </Button>
-      {msg && <Notice tone={msg.tone}>{msg.text}</Notice>}
+      <Message msg={msg} />
       {unconfirmed && <ResendButton email={unconfirmed} initialCooldown={0} />}
     </form>
   );
@@ -157,13 +145,11 @@ export function SignUpForm({ initialUsername = '' }: { initialUsername?: string 
   const [confirm, setConfirm] = useState('');
   const [touched, setTouched] = useState<Partial<Record<SignUpField, boolean>>>({});
   const [submitted, setSubmitted] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState<Msg>(null);
+  const { busy, msg, setMsg, captcha, submit: send } = useSubmit();
   const [sentTo, setSentTo] = useState<string | null>(null);
   const [takenAtSubmit, setTakenAtSubmit] = useState<string | null>(null);
   const form = useRef<HTMLFormElement>(null);
   const status = useUsernameStatus(username);
-  const captcha = useCaptcha();
 
   const errors: Record<SignUpField, string | null> = {
     email: EMAIL_RE.test(email.trim()) ? null : 'Enter a valid email address.',
@@ -186,22 +172,12 @@ export function SignUpForm({ initialUsername = '' }: { initialUsername?: string 
       form.current?.querySelector<HTMLInputElement>(`[name="${firstBad}"]`)?.focus();
       return;
     }
-    if (!captcha.ready) return setMsg({ text: CAPTCHA_PENDING, tone: 'warn' });
-    setBusy(true);
-    try {
+    await send(async (token) => {
       // final check: the debounced lookup may be stale or still running
-      if ((await checkUsername(username)) === 'taken') {
-        setTakenAtSubmit(username);
-        return;
-      }
-      const { needsConfirmation } = await signUp(email, password, username, captcha.token);
+      if ((await checkUsername(username)) === 'taken') return setTakenAtSubmit(username);
+      const { needsConfirmation } = await signUp(email, password, username, token);
       if (needsConfirmation) setSentTo(email.trim());
-    } catch (err) {
-      setMsg({ text: errorMessage(err), tone: 'warn' });
-    } finally {
-      captcha.reset(); // tokens are single-use
-      setBusy(false);
-    }
+    });
   };
 
   // after a "taken" answer at submit, put the cursor back on the username field
@@ -213,64 +189,62 @@ export function SignUpForm({ initialUsername = '' }: { initialUsername?: string 
 
   return (
     <form ref={form} onSubmit={submit} noValidate className="space-y-4" aria-label="Create account" aria-busy={busy}>
-      <div className="space-y-4">
-        <Field
-          label="Email"
-          name="email"
-          type="email"
-          // The email is the login: password managers save the autocomplete="username" field with the password.
-          autoComplete="username"
-          inputMode="email"
-          required
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-          onBlur={blur('email')}
-          error={shown('email')}
-          hint="We'll send a link to confirm it's yours."
-        />
-        <Field
-          label="Username"
-          name="username"
-          autoComplete="nickname"
-          autoCapitalize="off"
-          spellCheck={false}
-          required
-          maxLength={20}
-          value={username}
-          onChange={(e) => {
-            setUsername(e.target.value.trim()); // spaces are never valid in a username
-            setTakenAtSubmit(null);
-          }}
-          onBlur={blur('username')}
-          error={shown('username')}
-          hint="3–20 letters, numbers or underscores. Shown on your public profile and leaderboards; hide either in Settings."
-          status={shown('username') ? null : usernameStatusText(status)}
-        />
-        <div>
-          <PasswordField
-            label="Password"
-            name="password"
-            autoComplete="new-password"
-            required
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            onBlur={blur('password')}
-            error={shown('password')}
-            aria-describedby="signup-pw-rules"
-          />
-          <PasswordRules id="signup-pw-rules" password={password} />
-        </div>
+      <Field
+        label="Email"
+        name="email"
+        type="email"
+        // The email is the login: password managers save the autocomplete="username" field with the password.
+        autoComplete="username"
+        inputMode="email"
+        required
+        value={email}
+        onChange={(e) => setEmail(e.target.value)}
+        onBlur={blur('email')}
+        error={shown('email')}
+        hint="We'll send a link to confirm it's yours."
+      />
+      <Field
+        label="Username"
+        name="username"
+        autoComplete="nickname"
+        autoCapitalize="off"
+        spellCheck={false}
+        required
+        maxLength={20}
+        value={username}
+        onChange={(e) => {
+          setUsername(e.target.value.trim()); // spaces are never valid in a username
+          setTakenAtSubmit(null);
+        }}
+        onBlur={blur('username')}
+        error={shown('username')}
+        hint="3–20 letters, numbers or underscores. Shown on your public profile and leaderboards; hide either in Settings."
+        status={shown('username') ? null : usernameStatusText(status)}
+      />
+      <div>
         <PasswordField
-          label="Confirm password"
-          name="confirm"
+          label="Password"
+          name="password"
           autoComplete="new-password"
           required
-          value={confirm}
-          onChange={(e) => setConfirm(e.target.value)}
-          onBlur={blur('confirm')}
-          error={shown('confirm')}
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+          onBlur={blur('password')}
+          error={shown('password')}
+          aria-describedby="signup-pw-rules"
         />
+        <PasswordRules id="signup-pw-rules" password={password} />
       </div>
+      <PasswordField
+        label="Confirm password"
+        name="confirm"
+        autoComplete="new-password"
+        required
+        value={confirm}
+        onChange={(e) => setConfirm(e.target.value)}
+        onBlur={blur('confirm')}
+        error={shown('confirm')}
+      />
       {captcha.widget}
       <p className="text-sm text-sub">
         By creating an account you confirm you are at least 13 and agree to the{' '}
@@ -286,7 +260,7 @@ export function SignUpForm({ initialUsername = '' }: { initialUsername?: string 
       <Button type="submit" disabled={busy} className="w-full">
         {busy ? 'Creating account…' : 'Create account'}
       </Button>
-      {msg && <Notice tone={msg.tone}>{msg.text}</Notice>}
+      <Message msg={msg} />
     </form>
   );
 }
@@ -336,27 +310,17 @@ function SignUpSent({ email, onBack }: { email: string; onBack: () => void }) {
 
 export function ResetRequestForm() {
   const [email, setEmail] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState<Msg>(null);
+  const { busy, msg, setMsg, captcha, submit: send } = useSubmit();
   const [left, start] = useCooldown();
-  const captcha = useCaptcha();
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!EMAIL_RE.test(email.trim())) return setMsg({ text: 'Enter a valid email address.', tone: 'warn' });
-    if (!captcha.ready) return setMsg({ text: CAPTCHA_PENDING, tone: 'warn' });
-    setBusy(true);
-    setMsg(null);
-    try {
-      await resetPassword(email, captcha.token);
+    await send(async (token) => {
+      await resetPassword(email, token);
       start(60);
       setMsg({ text: 'If that email has an account, a reset link is on its way.', tone: 'info' });
-    } catch (err) {
-      setMsg({ text: errorMessage(err), tone: 'warn' });
-    } finally {
-      captcha.reset(); // tokens are single-use
-      setBusy(false);
-    }
+    });
   };
 
   return (
@@ -371,7 +335,7 @@ export function ResetRequestForm() {
           Back to sign in
         </Link>
       </div>
-      {msg && <Notice tone={msg.tone}>{msg.text}</Notice>}
+      <Message msg={msg} />
     </form>
   );
 }

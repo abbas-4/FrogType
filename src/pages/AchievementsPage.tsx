@@ -6,9 +6,12 @@ import { BRANCH_COLOR, branchTitle, type PadState } from '../components/achievem
 import { CENTER_R, MAP_BOUNDS, MAP_LINKS, MAP_POS, NODE_EXTENT, NODE_R, pathStart, type Point } from '../domain/achievementMap';
 import { BRANCHES, achievements, xpFor, type Achievement, type Measure, type Tier } from '../domain/achievements';
 import { localDay } from '../domain/dates';
+import { formatDay } from '../domain/format';
 import { levelFromXp, totalXp } from '../domain/progression';
 import { activityDays } from '../domain/recordResult';
 import { calcStreaks } from '../domain/streaks';
+import { useDismiss } from '../hooks/useDismiss';
+import { safeLocal } from '../persistence/storage';
 import { progressOwner, useProgress } from '../state/store';
 import type { Progress } from '../types';
 
@@ -32,27 +35,13 @@ interface NodeView {
 const TIER_LABEL: Record<Tier, string> = { common: 'Common', rare: 'Rare', epic: 'Epic', legendary: 'Legendary' };
 const TIER_RANK: Record<Tier, number> = { common: 0, rare: 1, epic: 2, legendary: 3 };
 const fmt = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1));
-const day = (iso: string) => new Date(iso).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
 
 // ---------------------------------------------------------------- "new since last visit", per account on this device
 const seenKey = () => `frogtype:achievements-seen:${progressOwner() ?? 'guest'}`;
-function readSeen(): string | null {
-  try {
-    return localStorage.getItem(seenKey());
-  } catch {
-    return null;
-  }
-}
 
 function useNodes(progress: Progress): NodeView[] {
-  const [seen] = useState(readSeen);
-  useEffect(() => {
-    try {
-      localStorage.setItem(seenKey(), new Date().toISOString());
-    } catch {
-      /* private mode: no ripples next time, nothing else changes */
-    }
-  }, []);
+  const [seen] = useState(() => safeLocal.get(seenKey()));
+  useEffect(() => safeLocal.set(seenKey(), new Date().toISOString()), []);
   return useMemo(() => {
     const streaks = calcStreaks(activityDays(progress.history), localDay(new Date()));
     const ctx = { progress, longestStreak: streaks.longest };
@@ -133,7 +122,7 @@ function Detail({ n, headingId }: { n: NodeView; headingId?: string }) {
       {n.at ? (
         <>
           <p className="mt-3 flex flex-wrap justify-between gap-x-4 text-sm">
-            <span className="text-text">Unlocked {day(n.at)}</span>
+            <span className="text-text">Unlocked {formatDay(n.at)}</span>
             <span className="text-brand tabular-nums">+{xpFor(a)} XP</span>
           </p>
           {n.standing && <p className="mt-2 text-xs text-sub" data-standing={n.standing}>{STANDING[n.standing]}</p>}
@@ -207,6 +196,11 @@ function clampView(v: View, w: number, h: number): View {
   const cy = clamp((h / 2 - v.y) / v.k, MAP_BOUNDS.minY, MAP_BOUNDS.maxY);
   return k === v.k && cx === (w / 2 - v.x) / v.k && cy === (h / 2 - v.y) / v.k ? v : { k, x: w / 2 - cx * k, y: h / 2 - cy * k };
 }
+/** Where the fingers are: their middle point, and how far apart two of them are (1 for a single pointer). */
+function grip(pts: Map<number, Point>): { at: Point; spread: number } {
+  const [a, b] = [...pts.values()];
+  return b ? { at: { x: (a!.x + b.x) / 2, y: (a!.y + b.y) / 2 }, spread: Math.max(1, Math.hypot(a!.x - b.x, a!.y - b.y)) } : { at: a!, spread: 1 };
+}
 /** zoom to k keeping the world point under screen point (px, py) where it is */
 const zoomAbout = (v: View, k: number, px: number, py: number): View => ({ k, x: px - (px - v.x) * (k / v.k), y: py - (py - v.y) * (k / v.k) });
 
@@ -223,8 +217,6 @@ function useCanvas() {
 
   const api = useMemo(() => {
     const st = r.current;
-    const hasRaf = typeof requestAnimationFrame === 'function';
-    const nextFrame = (cb: () => void) => (hasRaf ? requestAnimationFrame(cb) : (setTimeout(cb, 16) as unknown as number));
     const show = (v: View) => {
       st.cur = v;
       setView(v);
@@ -233,17 +225,17 @@ function useCanvas() {
       const { cur, target } = st;
       const done = Math.abs(target.k - cur.k) < 1e-4 && Math.abs(target.x - cur.x) < 0.3 && Math.abs(target.y - cur.y) < 0.3;
       show(done ? target : { k: cur.k + (target.k - cur.k) * 0.25, x: cur.x + (target.x - cur.x) * 0.25, y: cur.y + (target.y - cur.y) * 0.25 });
-      st.frame = done ? 0 : nextFrame(step);
+      st.frame = done ? 0 : requestAnimationFrame(step);
     };
     /** move to v: at once (following a finger) or eased */
     const go = (v: View, smooth = true) => {
       const c = clampView(v, st.size.w, st.size.h);
       st.target = c;
       if (!smooth) {
-        if (st.frame) (hasRaf ? cancelAnimationFrame : clearTimeout)(st.frame);
+        cancelAnimationFrame(st.frame);
         st.frame = 0;
         show(c);
-      } else if (!st.frame) st.frame = nextFrame(step);
+      } else if (!st.frame) st.frame = requestAnimationFrame(step);
     };
     const zoomBy = (f: number, px = st.size.w / 2, py = st.size.h / 2) => go(zoomAbout(st.target, st.target.k * f, px, py));
     /** bring a world point into view (with room around it), centring it if it is off screen */
@@ -303,12 +295,7 @@ function useCanvas() {
     const b = svg.current!.getBoundingClientRect();
     return { x: e.clientX - b.left, y: e.clientY - b.top };
   };
-  const anchor = () => {
-    const pts = [...g.current.pts.values()];
-    g.current.start = r.current.cur;
-    g.current.at = pts.length > 1 ? { x: (pts[0]!.x + pts[1]!.x) / 2, y: (pts[0]!.y + pts[1]!.y) / 2 } : pts[0]!;
-    g.current.spread = pts.length > 1 ? Math.max(1, Math.hypot(pts[0]!.x - pts[1]!.x, pts[0]!.y - pts[1]!.y)) : 1;
-  };
+  const anchor = () => Object.assign(g.current, { start: r.current.cur, ...grip(g.current.pts) });
   const handlers = {
     onPointerDown: (e: ReactPointerEvent<SVGSVGElement>) => {
       if (e.pointerType === 'mouse' && e.button !== 0) return;
@@ -320,10 +307,9 @@ function useCanvas() {
       const s = g.current;
       if (!s.pts.has(e.pointerId)) return;
       s.pts.set(e.pointerId, local(e));
-      const pts = [...s.pts.values()];
-      const at = pts.length > 1 ? { x: (pts[0]!.x + pts[1]!.x) / 2, y: (pts[0]!.y + pts[1]!.y) / 2 } : pts[0]!;
+      const { at, spread } = grip(s.pts);
       if (!s.moved) {
-        if (pts.length < 2 && Math.hypot(at.x - s.at.x, at.y - s.at.y) < DRAG_SLOP) return;
+        if (s.pts.size < 2 && Math.hypot(at.x - s.at.x, at.y - s.at.y) < DRAG_SLOP) return;
         s.moved = true;
         setDragging(true);
         // capture only once it is a drag: capturing on press would retarget the click away from the node
@@ -335,7 +321,7 @@ function useCanvas() {
           }
         }
       }
-      const k = pts.length > 1 ? s.start.k * (Math.hypot(pts[0]!.x - pts[1]!.x, pts[0]!.y - pts[1]!.y) / s.spread) : s.start.k;
+      const k = s.start.k * (spread / s.spread);
       const z = zoomAbout(s.start, k, s.at.x, s.at.y);
       api.go({ k, x: z.x + at.x - s.at.x, y: z.y + at.y - s.at.y }, false);
     },
@@ -392,21 +378,7 @@ function ProgressMap({ nodes, level, levelProgress, selected, onSelect }: { node
     panel.current?.focus({ preventScroll: true });
   }, [selected, reveal]);
 
-  useEffect(() => {
-    if (!selected) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') close(true);
-    };
-    const onPointer = (e: PointerEvent) => {
-      if (!wrap.current?.contains(e.target as Node)) close(false);
-    };
-    document.addEventListener('keydown', onKey);
-    document.addEventListener('pointerdown', onPointer);
-    return () => {
-      document.removeEventListener('keydown', onKey);
-      document.removeEventListener('pointerdown', onPointer);
-    };
-  });
+  useDismiss(selected !== null, close, wrap);
 
   const onNodeKey = (e: ReactKeyboardEvent, id: string) => {
     if (e.key === 'Enter' || e.key === ' ') {
@@ -621,11 +593,11 @@ function Legend() {
 
 // ---------------------------------------------------------------- phones and portrait tablets: each path as a vertical trail
 function Trails({ nodes, selected }: { nodes: NodeView[]; selected: string | null }) {
-  const groups = [
-    ...BRANCHES.map((b) => ({ id: b.id, title: b.title, color: BRANCH_COLOR[b.id], items: nodes.filter((n) => n.a.branch === b.id) })),
-    { id: 'combo', title: 'Combos', color: BRANCH_COLOR.combo, items: nodes.filter((n) => n.a.branch === 'combo') },
-    { id: 'secret', title: 'Secrets', color: BRANCH_COLOR.secret, items: nodes.filter((n) => n.a.branch === 'secret') },
-  ];
+  const groups = [...BRANCHES, { id: 'combo', title: 'Combos' } as const, { id: 'secret', title: 'Secrets' } as const].map((b) => ({
+    ...b,
+    color: BRANCH_COLOR[b.id],
+    items: nodes.filter((n) => n.a.branch === b.id),
+  }));
   return (
     <div className="grid gap-4 md:grid-cols-2 lg:hidden" aria-label="Achievement paths">
       {groups.map((g) => (

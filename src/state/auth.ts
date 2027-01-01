@@ -1,8 +1,7 @@
-import { useSyncExternalStore } from 'react';
 import type { User } from '@supabase/supabase-js';
 import { storedSessionUserId, supabase } from '../services/supabase';
-import { PROGRESS_KEY } from '../persistence/storage';
-import { activateProgressOwner } from './store';
+import { PROGRESS_KEY, safeLocal } from '../persistence/storage';
+import { activateProgressOwner, createStore, useStore } from './store';
 import { takeExpectedSignOut } from './signOutIntent';
 
 export { expectSignOut } from './signOutIntent';
@@ -17,7 +16,7 @@ export interface Profile {
   bio: string | null;
 }
 
-export interface AuthState {
+interface AuthState {
   ready: boolean;
   user: User | null;
   profile: Profile | null;
@@ -27,31 +26,16 @@ export interface AuthState {
   sessionEnded: boolean;
 }
 
-let state: AuthState = { ready: !supabase, user: null, profile: null, recovery: false, sessionEnded: false };
-const listeners = new Set<() => void>();
-const set = (patch: Partial<AuthState>) => {
-  state = { ...state, ...patch };
-  listeners.forEach((l) => l());
-};
-
-export const authStore = {
-  get: () => state,
-  set,
-  subscribe(l: () => void) {
-    listeners.add(l);
-    return () => listeners.delete(l);
-  },
-};
-
-export function useAuth(): AuthState {
-  return useSyncExternalStore(authStore.subscribe, authStore.get);
-}
+const store = createStore<AuthState>({ ready: !supabase, user: null, profile: null, recovery: false, sessionEnded: false });
+const set = (patch: Partial<AuthState>) => store.set((s) => ({ ...s, ...patch }));
+export const authStore = { ...store, set };
+export const useAuth = () => useStore(authStore);
 
 export async function loadProfile(): Promise<void> {
-  const uid = state.user?.id;
+  const uid = store.get().user?.id;
   if (!supabase || !uid) return set({ profile: null });
   const { data, error } = await supabase.from('profiles').select('id, username, is_public, show_on_leaderboard, created_at, avatar, bio').eq('id', uid).maybeSingle();
-  if (state.user?.id !== uid) return; // stale response after an account switch
+  if (store.get().user?.id !== uid) return; // stale response after an account switch
   // A failed fetch (network, 5xx) keeps the profile we have; only a successful "no row" clears it.
   // shortcut: no automatic retry; the next sign-in, save or reload fetches it again.
   if (error) return;
@@ -83,16 +67,11 @@ export function hadAccountHere(): boolean {
 
 /** Applies a session identity change. Exported for tests; the Supabase listener below is the only production caller. */
 export function applyIdentity(user: User | null, event: string) {
+  const state = store.get();
   const changed = user?.id !== state.user?.id;
   const ended = !user && Boolean(state.user) && !takeExpectedSignOut();
   if (changed) activateProgressOwner(user?.id ?? null); // swap local data before anything renders with the new identity
-  if (changed && user) {
-    try {
-      localStorage.setItem(ACCOUNT_HOLDER_KEY, '1');
-    } catch {
-      /* storage blocked: the pitch may show again after sign-out */
-    }
-  }
+  if (changed && user) safeLocal.set(ACCOUNT_HOLDER_KEY, '1');
   set({
     user,
     ready: true,
@@ -105,14 +84,12 @@ export function applyIdentity(user: User | null, event: string) {
 
 /** Applies an identity and, when it changed, loads the profile and runs sign-in handlers (deferred out of the callback). */
 function follow(user: User | null, event: string) {
-  const changed = applyIdentity(user, event);
-  if (changed) {
-    // Defer: supabase-js warns against awaiting client calls inside this callback.
-    setTimeout(() => {
-      void loadProfile();
-      if (user && (event === 'SIGNED_IN' || event === 'INITIAL_SESSION')) signedInHandlers.forEach((h) => h(user));
-    }, 0);
-  }
+  if (!applyIdentity(user, event)) return;
+  // Defer: supabase-js warns against awaiting client calls inside this callback.
+  setTimeout(() => {
+    void loadProfile();
+    if (user && (event === 'SIGNED_IN' || event === 'INITIAL_SESSION')) signedInHandlers.forEach((h) => h(user));
+  }, 0);
 }
 
 if (supabase) {

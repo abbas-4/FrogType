@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ResetRequestForm } from '../components/AuthForm';
 import { PasswordField, PasswordRules } from '../components/forms';
-import { Button, Card, Notice, PageTitle } from '../components/ui';
+import { Button, Card, Message, Notice, PageTitle, type Msg } from '../components/ui';
 import { authStore, useAuth } from '../state/auth';
 import { passwordProblem, updatePassword } from '../services/social';
 import { errorMessage, isSupabaseConfigured, landingAuth } from '../services/supabase';
@@ -13,7 +13,7 @@ export default function ResetPasswordPage() {
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
   const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState<{ text: string; tone: 'info' | 'warn' } | null>(null);
+  const [msg, setMsg] = useState<Msg>(null);
   const [done, setDone] = useState(false);
   const [gaveUp, setGaveUp] = useState(false);
 
@@ -59,7 +59,7 @@ export default function ResetPasswordPage() {
         </div>
         <PasswordField label="Confirm new password" autoComplete="new-password" required value={confirm} onChange={(e) => setConfirm(e.target.value)} />
         <Button type="submit" disabled={busy}>{busy ? 'Saving…' : 'Set new password'}</Button>
-        {msg && <Notice tone={msg.tone}>{msg.text}</Notice>}
+        <Message msg={msg} />
       </form>
     );
   else if (landingAuth.error || (landingAuth.hadCode && auth.ready && gaveUp))

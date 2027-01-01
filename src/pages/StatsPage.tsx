@@ -24,6 +24,19 @@ function ChartCard({ title, children, empty }: { title: string; children: React.
   );
 }
 
+/** Not a component: ResponsiveContainer needs the chart itself as its child. `x` is the test number or a week/month. */
+const lineChart = (data: object[], x: 'n' | 'period', lines: string[], domain?: [string | number, number]) => (
+  <LineChart data={data} margin={{ left: -16, right: 8 }}>
+    <CartesianGrid stroke="var(--ft-surface-2)" vertical={false} />
+    <XAxis dataKey={x} {...axis} />
+    <YAxis {...axis} {...(domain && { domain })} />
+    <Tooltip contentStyle={tooltipStyle} {...(x === 'n' && { labelFormatter: (n) => `test ${n}` })} />
+    {lines.map((key, i) => (
+      <Line key={key} dataKey={key} stroke={i ? 'var(--ft-sub)' : 'var(--ft-brand)'} strokeWidth={i ? 1 : 2} dot={x === 'period'} isAnimationActive={false} />
+    ))}
+  </LineChart>
+);
+
 export default function StatsPage() {
   const progress = useProgress();
   const [range, setRange] = useState<Range>('30d');
@@ -74,25 +87,8 @@ export default function StatsPage() {
       </div>
 
       <div className="mt-6 grid gap-4 lg:grid-cols-2">
-        <ChartCard title="WPM history" empty={series.length < 2}>
-          <LineChart data={series} margin={{ left: -16, right: 8 }}>
-            <CartesianGrid stroke="var(--ft-surface-2)" vertical={false} />
-            <XAxis dataKey="n" {...axis} />
-            <YAxis {...axis} />
-            <Tooltip contentStyle={tooltipStyle} labelFormatter={(n) => `test ${n}`} />
-            <Line dataKey="wpm" stroke="var(--ft-brand)" strokeWidth={2} dot={false} isAnimationActive={false} />
-            <Line dataKey="raw" stroke="var(--ft-sub)" strokeWidth={1} dot={false} isAnimationActive={false} />
-          </LineChart>
-        </ChartCard>
-        <ChartCard title="Accuracy history" empty={series.length < 2}>
-          <LineChart data={series} margin={{ left: -16, right: 8 }}>
-            <CartesianGrid stroke="var(--ft-surface-2)" vertical={false} />
-            <XAxis dataKey="n" {...axis} />
-            <YAxis {...axis} domain={['dataMin - 2', 100]} />
-            <Tooltip contentStyle={tooltipStyle} labelFormatter={(n) => `test ${n}`} />
-            <Line dataKey="accuracy" stroke="var(--ft-brand)" strokeWidth={2} dot={false} isAnimationActive={false} />
-          </LineChart>
-        </ChartCard>
+        <ChartCard title="WPM history" empty={series.length < 2}>{lineChart(series, 'n', ['wpm', 'raw'])}</ChartCard>
+        <ChartCard title="Accuracy history" empty={series.length < 2}>{lineChart(series, 'n', ['accuracy'], ['dataMin - 2', 100])}</ChartCard>
         <ChartCard title={`Daily activity (last ${days} days)`} empty={tests.length === 0}>
           <BarChart data={activity} margin={{ left: -16, right: 8 }}>
             <CartesianGrid stroke="var(--ft-surface-2)" vertical={false} />
@@ -102,33 +98,9 @@ export default function StatsPage() {
             <Bar dataKey="tests" fill="var(--ft-brand)" radius={[3, 3, 0, 0]} isAnimationActive={false} />
           </BarChart>
         </ChartCard>
-        <ChartCard title="Typing consistency" empty={series.length < 2}>
-          <LineChart data={series} margin={{ left: -16, right: 8 }}>
-            <CartesianGrid stroke="var(--ft-surface-2)" vertical={false} />
-            <XAxis dataKey="n" {...axis} />
-            <YAxis {...axis} domain={[0, 100]} />
-            <Tooltip contentStyle={tooltipStyle} labelFormatter={(n) => `test ${n}`} />
-            <Line dataKey="consistency" stroke="var(--ft-brand)" strokeWidth={2} dot={false} isAnimationActive={false} />
-          </LineChart>
-        </ChartCard>
-        <ChartCard title="Weekly progress (avg wpm)" empty={weekly.length < 2}>
-          <LineChart data={weekly} margin={{ left: -16, right: 8 }}>
-            <CartesianGrid stroke="var(--ft-surface-2)" vertical={false} />
-            <XAxis dataKey="period" {...axis} />
-            <YAxis {...axis} />
-            <Tooltip contentStyle={tooltipStyle} />
-            <Line dataKey="wpm" stroke="var(--ft-brand)" strokeWidth={2} isAnimationActive={false} />
-          </LineChart>
-        </ChartCard>
-        <ChartCard title="Monthly progress (avg wpm)" empty={monthly.length < 2}>
-          <LineChart data={monthly} margin={{ left: -16, right: 8 }}>
-            <CartesianGrid stroke="var(--ft-surface-2)" vertical={false} />
-            <XAxis dataKey="period" {...axis} />
-            <YAxis {...axis} />
-            <Tooltip contentStyle={tooltipStyle} />
-            <Line dataKey="wpm" stroke="var(--ft-brand)" strokeWidth={2} isAnimationActive={false} />
-          </LineChart>
-        </ChartCard>
+        <ChartCard title="Typing consistency" empty={series.length < 2}>{lineChart(series, 'n', ['consistency'], [0, 100])}</ChartCard>
+        <ChartCard title="Weekly progress (avg wpm)" empty={weekly.length < 2}>{lineChart(weekly, 'period', ['wpm'])}</ChartCard>
+        <ChartCard title="Monthly progress (avg wpm)" empty={monthly.length < 2}>{lineChart(monthly, 'period', ['wpm'])}</ChartCard>
       </div>
 
       <Card className="mt-6">
@@ -140,12 +112,9 @@ export default function StatsPage() {
             <table className="w-full text-left text-sm tabular-nums">
               <thead className="text-xs uppercase tracking-wider text-sub">
                 <tr>
-                  <th className="py-2 pr-4 font-normal">date</th>
-                  <th className="py-2 pr-4 font-normal">wpm</th>
-                  <th className="py-2 pr-4 font-normal">raw</th>
-                  <th className="py-2 pr-4 font-normal">acc</th>
-                  <th className="py-2 pr-4 font-normal">consistency</th>
-                  <th className="py-2 pr-4 font-normal">mode</th>
+                  {['date', 'wpm', 'raw', 'acc', 'consistency', 'mode'].map((h) => (
+                    <th key={h} className="py-2 pr-4 font-normal">{h}</th>
+                  ))}
                   <th className="py-2 font-normal"><span className="sr-only">details</span></th>
                 </tr>
               </thead>

@@ -3,7 +3,7 @@ import { levelFromXp, totalXp } from '../domain/progression';
 import { reconcileAchievements } from '../domain/recordResult';
 import { progressStore } from '../state/store';
 import { pushToast } from '../state/toasts';
-import type { Progress, XpTransaction } from '../types';
+import type { Progress } from '../types';
 
 const MAX_CARDS = 3;
 
@@ -27,7 +27,7 @@ export function refreshAchievements(now = new Date()): void {
   progressStore.set(out.progress);
   announceUnlocks(out.unlocked);
   const fresh = new Set(out.unlocked.map((a) => achievementXpKey(a.id)));
-  const backPay = sumXp(out.xpAdded.filter((x) => !fresh.has(x.key)));
+  const backPay = totalXp(out.xpAdded.filter((x) => !fresh.has(x.key)));
   if (backPay > 0) pushToast('Achievement rewards', `+${backPay} XP for achievements you had already earned.`, 6000);
   announceLevel(before, out.progress);
 }
@@ -36,5 +36,3 @@ export function announceLevel(before: Progress, after: Progress) {
   const [a, b] = [levelFromXp(totalXp(before.xp)).level, levelFromXp(totalXp(after.xp)).level];
   if (b > a) pushToast(`Level ${b}`, 'Keep it up.');
 }
-
-const sumXp = (xs: XpTransaction[]) => xs.reduce((s, x) => s + x.amount, 0);

@@ -133,5 +133,5 @@ export function useTypingTest(source: WordSource, sourceKey: string, showLive: b
   const backspace = useCallback((word: boolean) => dispatch({ type: 'backspace', word, now: performance.now() }), []);
   const finish = useCallback(() => dispatch({ type: 'finish', now: performance.now() }), []);
 
-  return { state, live, running, finished: state.finishedAt !== null, type, space, backspace, finish, restart, challengeId: state.challengeId, consumeChallenge };
+  return { state, live, running, finished: state.finishedAt !== null, type, space, backspace, finish, restart, consumeChallenge };
 }

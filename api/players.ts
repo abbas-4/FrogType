@@ -2,7 +2,8 @@
 // profile when get_public_profile has none. Both come from api/_seeded.ts and are served only under names that no real
 // account holds (checked with the public username_available RPC; any doubt counts as taken), so a real player, public
 // or private, always takes priority. No user token is involved: both RPCs are the anon calls any visitor can make.
-import { BOARDS, isSeededName, seededProfile, seededRows } from './_seeded';
+import { isSeededName, seededProfile, seededRows } from './_seeded';
+import { BOARDS } from './leaderboards';
 
 type Env = { url?: string; key?: string };
 const TIMEOUT_MS = 4000;

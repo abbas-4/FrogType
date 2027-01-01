@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import type { CloudProgress, Progress, TestResult } from '../types';
+import type { CloudProgress, DailyRecord, LessonProgress, Progress, TestResult } from '../types';
 import { sanitizeTest } from '../persistence/storage';
 import { requireClient } from './supabase';
 
@@ -64,20 +64,11 @@ export function fromRow(r: Row): TestResult | null {
   return sanitizeTest(t);
 }
 
-export interface SubmitOutcome {
-  accepted: boolean;
-  duplicate: boolean;
-  ranked: boolean;
-  verified: boolean;
-  flags: string[];
-}
-
 /** Submits one live test through the validating, rate-limited RPC. */
-export async function submitTest(t: TestResult, client: SupabaseClient = requireClient()): Promise<SubmitOutcome> {
+export async function submitTest(t: TestResult, client: SupabaseClient = requireClient()): Promise<{ verified: boolean }> {
   const { data, error } = await client.rpc('submit_test', { payload: toPayload(t) });
   if (error) throw error;
-  const d = (data ?? {}) as Partial<SubmitOutcome>;
-  return { accepted: Boolean(d.accepted), duplicate: Boolean(d.duplicate), ranked: Boolean(d.ranked), verified: Boolean(d.verified), flags: d.flags ?? [] };
+  return { verified: Boolean(data?.verified) };
 }
 
 export interface Challenge {
@@ -89,8 +80,7 @@ export interface Challenge {
 export async function issueChallenge(mode: 'time' | 'words', mode2: number): Promise<Challenge> {
   const { data, error } = await requireClient().rpc('issue_challenge', { p_mode: mode, p_mode2: mode2 });
   if (error) throw error;
-  const d = data as Challenge;
-  return { id: d.id, words: d.words };
+  return data as Challenge;
 }
 
 /** Bulk import of pre-account local history. Imported tests are stored but never ranked. Idempotent by id. */
@@ -170,6 +160,12 @@ export async function pullCloud(userId: string, c: SupabaseClient = requireClien
   };
 }
 
+const bests = (a: LessonProgress | DailyRecord, b: LessonProgress | DailyRecord) => ({
+  bestWpm: Math.max(a.bestWpm, b.bestWpm),
+  bestAccuracy: Math.max(a.bestAccuracy, b.bestAccuracy),
+  completed: a.completed || b.completed,
+});
+
 /** Union merge: local and cloud items are combined; numeric bests take the max. Nothing is dropped from either side. */
 export function mergeSnapshot(local: Progress, cloud: CloudSnapshot): Progress {
   const ids = new Set(local.history.map((t) => t.id));
@@ -180,13 +176,13 @@ export function mergeSnapshot(local: Progress, cloud: CloudSnapshot): Progress {
   for (const [id, l] of Object.entries(local.lessons)) {
     const c = lessons[id];
     lessons[id] = c
-      ? { attempts: Math.max(c.attempts, l.attempts), bestWpm: Math.max(c.bestWpm, l.bestWpm), bestAccuracy: Math.max(c.bestAccuracy, l.bestAccuracy), completed: c.completed || l.completed, firstWpm: c.firstWpm || l.firstWpm, lastAt: c.lastAt > l.lastAt ? c.lastAt : l.lastAt }
+      ? { ...bests(c, l), attempts: Math.max(c.attempts, l.attempts), firstWpm: c.firstWpm || l.firstWpm, lastAt: c.lastAt > l.lastAt ? c.lastAt : l.lastAt }
       : l;
   }
   const daily = { ...cloud.daily };
   for (const [d, r] of Object.entries(local.daily)) {
     const c = daily[d];
-    daily[d] = c ? { date: d, bestWpm: Math.max(c.bestWpm, r.bestWpm), bestAccuracy: Math.max(c.bestAccuracy, r.bestAccuracy), completed: c.completed || r.completed } : r;
+    daily[d] = c ? { date: d, ...bests(c, r) } : r;
   }
   // totals are not merged here: tests from the cloud were already counted where they were typed (see practiceTotals)
   return { ...local, history, xp, achievements: { ...cloud.achievements, ...local.achievements }, lessons, daily, ...(cloud.server ? { cloud: cloud.server } : {}) };

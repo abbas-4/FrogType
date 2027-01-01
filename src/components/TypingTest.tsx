@@ -13,17 +13,10 @@ import { nextTarget } from '../domain/keyboard';
 
 const ResultsView = lazy(() => import('./ResultsView'));
 
-export interface ResultMeta {
-  mode: TestResult['mode'];
-  mode2: number;
-  lessonId?: string;
-  dailyDate?: string;
-}
-
 interface Props {
   source: WordSource;
   sourceKey: string;
-  meta: ResultMeta;
+  meta: Pick<TestResult, 'mode' | 'mode2' | 'lessonId' | 'dailyDate'>;
   onComplete: (r: TestResult) => RecordOutcome | null;
   /** extra content on the results screen (lesson / daily verdicts) */
   resultExtra?: (r: TestResult) => ReactNode;
@@ -39,6 +32,7 @@ interface Props {
   wide?: boolean;
 }
 
+const kbd = 'rounded bg-surface px-1.5 py-0.5';
 const fontStacks = {
   mono: 'ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, "Liberation Mono", monospace',
   sans: 'ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif',
@@ -49,7 +43,7 @@ export function TypingTest({ source, sourceKey, meta, onComplete, resultExtra, r
   const settings = useSettings();
   const showLive = settings.showLiveWpm && !wide;
   const t = useTypingTest(source, sourceKey, showLive);
-  const { state, live, running, finished, challengeId, consumeChallenge } = t;
+  const { state, live, running, finished, consumeChallenge } = t;
   const inputRef = useRef<HTMLInputElement>(null);
   const wordsRef = useRef<HTMLDivElement>(null);
   const caretRef = useRef<HTMLDivElement>(null);
@@ -115,13 +109,8 @@ export function TypingTest({ source, sourceKey, meta, onComplete, resultExtra, r
       id: uuid(),
       createdAt: new Date().toISOString(),
       ...meta,
-      wpm: f.wpm,
-      raw: f.raw,
-      accuracy: f.accuracy,
-      consistency: f.consistency,
-      chars: f.chars,
+      ...f,
       durationMs: Math.round(f.durationMs),
-      wordsTyped: f.wordsTyped,
       language: s.language,
       punctuation: s.punctuation,
       numbers: s.numbers,
@@ -129,14 +118,12 @@ export function TypingTest({ source, sourceKey, meta, onComplete, resultExtra, r
       samples: state.samples,
       charStats: state.charStats,
       bigramErrors: state.bigramErrors,
-      valid: f.valid,
-      invalidReason: f.invalidReason,
-      ...(challengeId && f.valid ? { challengeId, keylog: state.keylog } : {}),
+      ...(state.challengeId && f.valid ? { challengeId: state.challengeId, keylog: state.keylog } : {}),
       ...(frogAllTest.current && s.frogCursor ? { frogCursor: true } : {}),
     };
     if (r.challengeId) consumeChallenge();
     setResult({ key: sourceKey, r, outcome: onComplete(r) });
-  }, [finished, state, meta, onComplete, sourceKey, challengeId, consumeChallenge]);
+  }, [finished, state, meta, onComplete, sourceKey, consumeChallenge]);
 
   // Hidden tab during a run would corrupt timing; reset instead of recording a misleading result.
   useEffect(() => {
@@ -359,11 +346,11 @@ export function TypingTest({ source, sourceKey, meta, onComplete, resultExtra, r
         <p className="focus-hide mt-auto text-xs text-sub">
           {state.limit.kind === 'zen' && (
             <>
-              <kbd className="rounded bg-surface px-1.5 py-0.5">shift + enter</kbd> finish ·{' '}
+              <kbd className={kbd}>shift + enter</kbd> finish ·{' '}
             </>
           )}
-          <kbd className="rounded bg-surface px-1.5 py-0.5">tab</kbd> restart · <kbd className="rounded bg-surface px-1.5 py-0.5">esc</kbd> leave typing area ·{' '}
-          <kbd className="rounded bg-surface px-1.5 py-0.5">ctrl/alt + backspace</kbd> delete word
+          <kbd className={kbd}>tab</kbd> restart · <kbd className={kbd}>esc</kbd> leave typing area ·{' '}
+          <kbd className={kbd}>ctrl/alt + backspace</kbd> delete word
         </p>
       </div>
     </div>

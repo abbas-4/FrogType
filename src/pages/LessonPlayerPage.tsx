@@ -1,8 +1,7 @@
 import { useCallback, useMemo } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft } from 'lucide-react';
 import { TypingTest } from '../components/TypingTest';
-import { PlayerHeader } from '../components/ui';
+import { BackLink, PlayerHeader } from '../components/ui';
 import { categories, getLesson, keyFingers, lessons } from '../domain/lessons';
 import { lessonGuidance } from '../domain/lessonGuidance';
 import { saveResult } from '../services/results';
@@ -37,9 +36,7 @@ export default function LessonPlayerPage() {
 
   return (
     <div>
-      <Link to="/lessons" className="mb-6 inline-flex items-center gap-1 text-sm text-sub hover:text-text">
-        <ArrowLeft size={16} /> All lessons
-      </Link>
+      <BackLink to="/lessons">All lessons</BackLink>
       <PlayerHeader title={lesson.title}>
         Pass: {lesson.targetWpm} wpm at {lesson.targetAccuracy}% accuracy
         {p && ` · attempts ${p.attempts} · best ${Math.round(p.bestWpm)} wpm, ${Math.floor(p.bestAccuracy)}%`}

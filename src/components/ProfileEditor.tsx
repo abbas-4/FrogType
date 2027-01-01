@@ -1,14 +1,13 @@
 import { useState } from 'react';
 import { Avatar } from './Avatar';
 import { Field, inputClass } from './forms';
-import { Button, Notice } from './ui';
+import { Button, Message, type Msg } from './ui';
 import { usernameStatusText, useUsernameStatus } from '../hooks/useUsernameStatus';
 import { AVATARS, BIO_MAX, normalizeBio, type AvatarKey } from '../domain/avatars';
+import { titleCase } from '../domain/format';
 import { loadProfile, type Profile } from '../state/auth';
 import { updateProfile, usernameProblem, USERNAME_TAKEN, type ProfilePatch } from '../services/social';
 import { errorMessage } from '../services/supabase';
-
-const titleCase = (s: string) => s[0]!.toUpperCase() + s.slice(1);
 
 /** Username, avatar and bio. Only changed fields are sent; the server re-validates all of them. */
 export function ProfileEditor({
@@ -29,7 +28,7 @@ export function ProfileEditor({
   const [avatar, setAvatar] = useState<AvatarKey | null>((profile.avatar as AvatarKey | null) ?? null);
   const [bio, setBio] = useState(profile.bio ?? '');
   const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState<{ text: string; tone: 'info' | 'warn' } | null>(null);
+  const [msg, setMsg] = useState<Msg>(null);
   const status = useUsernameStatus(username, profile.username);
 
   const usernameError = usernameProblem(username) ?? (status === 'taken' ? USERNAME_TAKEN : null);
@@ -119,7 +118,7 @@ export function ProfileEditor({
           </Button>
         )}
       </div>
-      {msg && <Notice tone={msg.tone}>{msg.text}</Notice>}
+      <Message msg={msg} />
     </form>
   );
 }

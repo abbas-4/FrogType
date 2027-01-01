@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { Field, PasswordField, PasswordRules } from './forms';
-import { Button, Card, Notice } from './ui';
+import { Button, Card, Message, Notice, type Msg } from './ui';
 import { CAPTCHA_PENDING, useCaptcha } from './Captcha';
+import { useSubmit } from '../hooks/useSubmit';
 import { useAuth } from '../state/auth';
 import { pushToast } from '../state/toasts';
 import { changeEmail, changePassword, deleteAccount, EMAIL_RE, MIN_PASSWORD_LENGTH, passwordProblem } from '../services/social';
@@ -10,8 +11,6 @@ import { exportMyData } from '../services/cloud';
 import { errorMessage, isSupabaseConfigured, landingAuth } from '../services/supabase';
 import { clearDecision } from '../services/sync';
 import { removeProgress } from '../persistence/storage';
-
-type Msg = { text: string; tone: 'info' | 'warn' } | null;
 
 const h2 = 'mb-1 text-lg font-medium text-text';
 const h3 = 'font-medium text-text';
@@ -69,29 +68,23 @@ function EmailChangeLanding() {
   const location = useLocation();
   const auth = useAuth();
   if (landingAuth.path !== '/settings' || location.key !== 'default') return null;
-  if (landingAuth.error) return <div className="mb-6"><Notice tone="warn">That email-change link is invalid or has expired. Start the change again below.</Notice></div>;
-  if (landingAuth.message)
-    return (
-      <div className="mb-6">
-        <Notice>One address confirmed. Now open the link we sent to the other address to finish changing your email.</Notice>
-      </div>
-    );
-  if (landingAuth.hadCode && auth.user)
-    return (
-      <div className="mb-6">
-        <Notice>Your email address has been changed to {auth.user.email}.</Notice>
-      </div>
-    );
-  return null;
+  const text = landingAuth.error
+    ? 'That email-change link is invalid or has expired. Start the change again below.'
+    : landingAuth.message
+      ? 'One address confirmed. Now open the link we sent to the other address to finish changing your email.'
+      : landingAuth.hadCode && auth.user && `Your email address has been changed to ${auth.user.email}.`;
+  return text ? (
+    <div className="mb-6">
+      <Notice tone={landingAuth.error ? 'warn' : 'info'}>{text}</Notice>
+    </div>
+  ) : null;
 }
 
 function EmailSection({ email, pendingEmail }: { email: string; pendingEmail?: string }) {
   const [next, setNext] = useState('');
   const [password, setPassword] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState<Msg>(null);
+  const { busy, msg, setMsg, captcha, submit: send } = useSubmit();
   const [touched, setTouched] = useState(false);
-  const captcha = useCaptcha();
   const emailError = touched && !EMAIL_RE.test(next.trim()) ? 'Enter a valid email address.' : null;
 
   const submit = async (e: React.FormEvent) => {
@@ -99,21 +92,13 @@ function EmailSection({ email, pendingEmail }: { email: string; pendingEmail?: s
     if (busy) return;
     setTouched(true);
     if (!EMAIL_RE.test(next.trim()) || !password) return;
-    if (!captcha.ready) return setMsg({ text: CAPTCHA_PENDING, tone: 'warn' });
-    setBusy(true);
-    setMsg(null);
-    try {
-      await changeEmail(email, password, next, captcha.token);
+    await send(async (token) => {
+      await changeEmail(email, password, next, token);
       setMsg({ text: `Almost done. We sent confirmation links to ${email} and ${next.trim()}; open both to finish. Until then you sign in with ${email}.`, tone: 'info' });
       setNext('');
       setPassword('');
       setTouched(false);
-    } catch (err) {
-      setMsg({ text: errorMessage(err), tone: 'warn' });
-    } finally {
-      captcha.reset(); // tokens are single-use
-      setBusy(false);
-    }
+    });
   };
 
   return (
@@ -131,15 +116,13 @@ function EmailSection({ email, pendingEmail }: { email: string; pendingEmail?: s
         )}
       </p>
       <form onSubmit={submit} noValidate className="mt-3 max-w-md space-y-3" aria-label="Change email">
-        <div className="space-y-3">
-          <Field label="New email" type="email" autoComplete="email" value={next} onChange={(e) => setNext(e.target.value)} onBlur={() => setTouched(true)} error={emailError} />
-          <PasswordField label="Current password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} hint="Required to change your email." />
-        </div>
+        <Field label="New email" type="email" autoComplete="email" value={next} onChange={(e) => setNext(e.target.value)} onBlur={() => setTouched(true)} error={emailError} />
+        <PasswordField label="Current password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} hint="Required to change your email." />
         {captcha.widget}
         <Button type="submit" disabled={busy || !next || !password}>
           {busy ? 'Sending links…' : 'Change email'}
         </Button>
-        {msg && <Notice tone={msg.tone}>{msg.text}</Notice>}
+        <Message msg={msg} />
       </form>
     </section>
   );
@@ -149,10 +132,8 @@ function PasswordSection({ email }: { email: string }) {
   const [current, setCurrent] = useState('');
   const [next, setNext] = useState('');
   const [confirm, setConfirm] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState<Msg>(null);
+  const { busy, msg, setMsg, captcha, submit: send } = useSubmit();
   const [submitted, setSubmitted] = useState(false);
-  const captcha = useCaptcha();
   const nextError = (submitted || next.length >= MIN_PASSWORD_LENGTH) && next ? passwordProblem(next) : submitted && !next ? 'Enter a new password.' : null;
   const confirmError = (submitted || confirm.length >= next.length) && confirm !== next ? 'The passwords do not match.' : null;
 
@@ -161,22 +142,14 @@ function PasswordSection({ email }: { email: string }) {
     if (busy) return;
     setSubmitted(true);
     if (!current || passwordProblem(next) || next !== confirm) return;
-    if (!captcha.ready) return setMsg({ text: CAPTCHA_PENDING, tone: 'warn' });
-    setBusy(true);
-    setMsg(null);
-    try {
-      await changePassword(email, current, next, captcha.token);
+    await send(async (token) => {
+      await changePassword(email, current, next, token);
       setMsg({ text: 'Password changed. Other devices were signed out.', tone: 'info' });
       setCurrent('');
       setNext('');
       setConfirm('');
       setSubmitted(false);
-    } catch (err) {
-      setMsg({ text: errorMessage(err), tone: 'warn' });
-    } finally {
-      captcha.reset(); // tokens are single-use
-      setBusy(false);
-    }
+    });
   };
 
   return (
@@ -185,19 +158,17 @@ function PasswordSection({ email }: { email: string }) {
         Password
       </h3>
       <form onSubmit={submit} noValidate className="mt-3 max-w-md space-y-3" aria-label="Change password">
-        <div className="space-y-3">
-          <PasswordField label="Current password" autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} error={submitted && !current ? 'Enter your current password.' : null} />
-          <div>
-            <PasswordField label="New password" autoComplete="new-password" value={next} onChange={(e) => setNext(e.target.value)} error={nextError} aria-describedby="change-pw-rules" />
-            <PasswordRules id="change-pw-rules" password={next} />
-          </div>
-          <PasswordField label="Confirm new password" autoComplete="new-password" value={confirm} onChange={(e) => setConfirm(e.target.value)} error={confirmError} />
+        <PasswordField label="Current password" autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} error={submitted && !current ? 'Enter your current password.' : null} />
+        <div>
+          <PasswordField label="New password" autoComplete="new-password" value={next} onChange={(e) => setNext(e.target.value)} error={nextError} aria-describedby="change-pw-rules" />
+          <PasswordRules id="change-pw-rules" password={next} />
         </div>
+        <PasswordField label="Confirm new password" autoComplete="new-password" value={confirm} onChange={(e) => setConfirm(e.target.value)} error={confirmError} />
         {captcha.widget}
         <Button type="submit" disabled={busy}>
           {busy ? 'Changing…' : 'Change password'}
         </Button>
-        {msg && <Notice tone={msg.tone}>{msg.text}</Notice>}
+        <Message msg={msg} />
       </form>
     </section>
   );
@@ -287,7 +258,7 @@ export function AccountDataSettings() {
           </div>
         </form>
       )}
-      {msg && <Notice tone={msg.tone}>{msg.text}</Notice>}
+      <Message msg={msg} />
     </div>
   );
 }

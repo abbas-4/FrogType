@@ -16,3 +16,6 @@ export function modeLabel(r: Pick<TestResult, 'mode' | 'mode2' | 'lessonId' | 'd
       return `daily ${r.dailyDate ?? ''}`;
   }
 }
+
+export const formatDay = (iso: string) => new Date(iso).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+export const titleCase = (s: string) => s[0]!.toUpperCase() + s.slice(1);

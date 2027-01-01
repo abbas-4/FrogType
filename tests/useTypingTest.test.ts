@@ -18,13 +18,13 @@ describe('ranked challenges', () => {
   it('a session restored after load brings a challenge, but never wipes a test already being typed', async () => {
     const idle = setup(source());
     await act(async () => idle.rerender({ s: source(issue('a')) }));
-    expect(idle.result.current.challengeId).toBe('a');
+    expect(idle.result.current.state.challengeId).toBe('a');
 
     const typing = setup(source());
     act(() => typing.result.current.type('x'));
     await act(async () => typing.rerender({ s: source(issue('b')) }));
     expect(typing.result.current.state.inputs[0]).toBe('x');
-    expect(typing.result.current.challengeId).toBeNull();
+    expect(typing.result.current.state.challengeId).toBeNull();
   });
 
   it('replaces a challenge left unused before the server stops accepting it', async () => {

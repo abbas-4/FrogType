@@ -4,7 +4,7 @@ let ctx: AudioContext | null = null;
 
 /** Synthesized key sounds (no audio assets to download). */
 export function playKey(mode: SoundMode, error: boolean): void {
-  if (mode === 'off' || typeof window === 'undefined' || !('AudioContext' in window)) return;
+  if (mode === 'off' || !('AudioContext' in window)) return;
   try {
     ctx ??= new AudioContext();
     const osc = ctx.createOscillator();

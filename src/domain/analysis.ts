@@ -1,3 +1,4 @@
+import { mean } from '../engine/metrics';
 import type { TestResult } from '../types';
 import { lessons, type Lesson } from './lessons';
 
@@ -5,7 +6,7 @@ export const MIN_TESTS_FOR_ANALYSIS = 3;
 export const MIN_CHARS_FOR_ANALYSIS = 500;
 const MIN_ATTEMPTS_PER_KEY = 15;
 
-export interface WeakKey {
+interface WeakKey {
   char: string;
   attempts: number;
   errorRate: number;
@@ -36,8 +37,8 @@ export function analyze(history: TestResult[]): Analysis {
       errs += e;
     }
   }
-  const avgWpm = recent.length ? recent.reduce((a, t) => a + t.wpm, 0) / recent.length : 0;
-  const avgAccuracy = recent.length ? recent.reduce((a, t) => a + t.accuracy, 0) / recent.length : 0;
+  const avgWpm = mean(recent.map((t) => t.wpm));
+  const avgAccuracy = mean(recent.map((t) => t.accuracy));
   const overallErrorRate = chars ? errs / chars : 0;
   const enoughData = recent.length >= MIN_TESTS_FOR_ANALYSIS && chars >= MIN_CHARS_FOR_ANALYSIS;
 
@@ -84,7 +85,5 @@ export function analyze(history: TestResult[]): Analysis {
 export function weakKeyDrill(weak: string[], wordList: string[], count = 30): string[] {
   const pool = wordList.filter((w) => weak.some((c) => w.includes(c)));
   if (pool.length === 0) return [];
-  const out: string[] = [];
-  for (let i = 0; i < count; i++) out.push(pool[(i * 7919) % pool.length] ?? pool[0]!);
-  return out;
+  return Array.from({ length: count }, (_, i) => pool[(i * 7919) % pool.length]!);
 }

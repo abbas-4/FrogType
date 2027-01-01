@@ -2,6 +2,7 @@
 // leaderboard while real players are few. They have no auth account, profile row, test result or database record;
 // api/players.ts serves them only under names no real account holds. To remove them, delete this file, api/players.ts
 // and the two /api/players calls in src/services/social.ts.
+import { BOARDS } from './leaderboards';
 import { createRng, hashString } from '../src/engine/random';
 import { calcAccuracy, calcWpm, round2 } from '../src/engine/metrics';
 import { achievementById, xpFor } from '../src/domain/achievements';
@@ -29,10 +30,6 @@ const PLAYERS: Player[] = [
   { username: 'bea_writes', wpm: 24, accuracy: 91.4, avatar: 'squirrel', bio: null },
 ];
 
-export const BOARDS = [
-  ['time', 15], ['time', 30], ['time', 60], ['time', 120],
-  ['words', 10], ['words', 25], ['words', 50], ['words', 100],
-] as const;
 
 /** Short tests run a little faster than long ones. */
 const BOARD_PACE: Record<string, number> = {

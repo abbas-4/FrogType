@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
 import { ChevronDown, LogOut, Settings as SettingsIcon, User } from 'lucide-react';
 import { Avatar } from './Avatar';
+import { useDismiss } from '../hooks/useDismiss';
 import { useAuth } from '../state/auth';
 import { signOutWithToast } from '../services/social';
 
@@ -40,24 +41,17 @@ export function AccountMenu() {
   const panel = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (!open) return;
-    panel.current?.querySelector<HTMLElement>('a, button')?.focus();
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
-      setOpen(false);
-      button.current?.focus();
-    };
-    const onPointer = (e: PointerEvent) => {
-      const t = e.target as Node;
-      if (!panel.current?.contains(t) && !button.current?.contains(t)) setOpen(false);
-    };
-    document.addEventListener('keydown', onKey);
-    document.addEventListener('pointerdown', onPointer);
-    return () => {
-      document.removeEventListener('keydown', onKey);
-      document.removeEventListener('pointerdown', onPointer);
-    };
+    if (open) panel.current?.querySelector<HTMLElement>('a, button')?.focus();
   }, [open]);
+  useDismiss(
+    open,
+    (byKey) => {
+      setOpen(false);
+      if (byKey) button.current?.focus();
+    },
+    panel,
+    button,
+  );
 
   const name = auth.user ? (auth.profile?.username ?? '') : '';
   const close = () => setOpen(false);

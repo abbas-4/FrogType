@@ -16,17 +16,26 @@ export interface LeaderboardRow {
   created_at: string;
 }
 
+/** Calls a database function; a failed call throws. */
+async function rpc<T>(name: string, args?: object): Promise<T> {
+  const { data, error } = await requireClient().rpc(name, args);
+  if (error) throw error;
+  return data as T;
+}
+
+const reject = (problem: string | null) => {
+  if (problem) throw new Error(problem);
+};
+
 /** Rows a board lists; a longer board is cut off here. */
 export const BOARD_SIZE = 50;
 
 export async function getLeaderboard(scope: 'global' | 'friends', mode: 'time' | 'words', mode2: number): Promise<LeaderboardRow[]> {
-  const [{ data, error }, extra] = await Promise.all([
-    requireClient().rpc('get_leaderboard', { p_scope: scope, p_mode: mode, p_mode2: mode2, p_limit: BOARD_SIZE }),
+  const [rows, extra] = await Promise.all([
+    rpc<LeaderboardRow[] | null>('get_leaderboard', { p_scope: scope, p_mode: mode, p_mode2: mode2, p_limit: BOARD_SIZE }),
     scope === 'global' ? fromPlayersApi<LeaderboardRow[]>(`mode=${mode}&mode2=${mode2}`, []) : [],
   ]);
-  if (error) throw error;
-  const rows = (data ?? []) as LeaderboardRow[];
-  return scope === 'global' ? mergeRows(rows, extra) : rows;
+  return scope === 'global' ? mergeRows(rows ?? [], extra) : (rows ?? []);
 }
 
 /**
@@ -58,21 +67,9 @@ export interface Friend {
   direction: 'incoming' | 'outgoing';
 }
 
-export async function listFriends(): Promise<Friend[]> {
-  const { data, error } = await requireClient().rpc('list_friends');
-  if (error) throw error;
-  return (data ?? []) as Friend[];
-}
-
-export async function sendFriendRequest(username: string): Promise<void> {
-  const { error } = await requireClient().rpc('send_friend_request', { p_username: username.trim() });
-  if (error) throw error;
-}
-
-export async function respondFriendRequest(id: number, accept: boolean): Promise<void> {
-  const { error } = await requireClient().rpc('respond_friend_request', { p_id: id, p_accept: accept });
-  if (error) throw error;
-}
+export const listFriends = async () => (await rpc<Friend[] | null>('list_friends')) ?? [];
+export const sendFriendRequest = (username: string) => rpc<void>('send_friend_request', { p_username: username.trim() });
+export const respondFriendRequest = (id: number, accept: boolean) => rpc<void>('respond_friend_request', { p_id: id, p_accept: accept });
 
 export async function removeFriend(id: number): Promise<void> {
   const { error } = await requireClient().from('friendships').delete().eq('id', id);
@@ -93,9 +90,8 @@ export interface PublicProfile {
 }
 
 export async function getPublicProfile(username: string): Promise<PublicProfile | null> {
-  const { data, error } = await requireClient().rpc('get_public_profile', { p_username: username });
-  if (error) throw error;
-  return (data as PublicProfile | null) ?? fromPlayersApi<PublicProfile | null>(`username=${encodeURIComponent(username)}`, null);
+  const profile = await rpc<PublicProfile | null>('get_public_profile', { p_username: username });
+  return profile ?? fromPlayersApi<PublicProfile | null>(`username=${encodeURIComponent(username)}`, null);
 }
 
 export const USERNAME_RE = /^[a-zA-Z0-9_]{3,20}$/;
@@ -133,11 +129,8 @@ export interface ProfilePatch {
 
 /** Only the owner's row can change (RLS + column grants); the server re-checks every value. */
 export async function updateProfile(userId: string, patch: ProfilePatch): Promise<void> {
-  if (patch.username !== undefined) {
-    const bad = usernameProblem(patch.username);
-    if (bad) throw new Error(bad);
-  }
-  if (patch.avatar !== undefined && patch.avatar !== null && !isAvatar(patch.avatar)) throw new Error('Pick one of the built-in avatars.');
+  if (patch.username !== undefined) reject(usernameProblem(patch.username));
+  if (patch.avatar != null && !isAvatar(patch.avatar)) throw new Error('Pick one of the built-in avatars.');
   if (typeof patch.bio === 'string') {
     const bio = normalizeBio(patch.bio);
     if (bio.length > BIO_MAX) throw new Error(`Bio must be at most ${BIO_MAX} characters.`);
@@ -174,8 +167,7 @@ function authError(e: { message?: string; code?: string; status?: number }): Err
 
 export async function signUp(email: string, password: string, username: string, captchaToken?: string) {
   if (!USERNAME_RE.test(username)) throw new Error('Username must be 3–20 letters, numbers or underscores.');
-  const bad = passwordProblem(password);
-  if (bad) throw new Error(bad);
+  reject(passwordProblem(password));
   const { data, error } = await requireClient().auth.signUp({
     email: email.trim(),
     password,
@@ -283,8 +275,7 @@ export async function changeEmail(currentEmail: string, password: string, newEma
 
 /** Re-checks the current password, sets the new one, then signs out every other session. */
 export async function changePassword(email: string, current: string, next: string, captchaToken?: string) {
-  const bad = passwordProblem(next);
-  if (bad) throw new Error(bad);
+  reject(passwordProblem(next));
   if (next === current) throw new Error('Choose a password different from your current one.');
   await reauthenticate(email, current, captchaToken);
   await updatePassword(next, current);
@@ -304,8 +295,7 @@ export async function resetPassword(email: string, captchaToken?: string) {
  * (require_current_password) except in a recovery session, which proved ownership by email.
  */
 export async function updatePassword(password: string, current?: string) {
-  const bad = passwordProblem(password);
-  if (bad) throw new Error(bad);
+  reject(passwordProblem(password));
   const c = requireClient();
   const { error } = await c.auth.updateUser(current === undefined ? { password } : { password, current_password: current });
   if (error) throw authError(error);

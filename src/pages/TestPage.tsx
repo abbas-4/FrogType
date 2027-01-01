@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useMemo, useState } from 'react';
+import { lazy, Suspense, useMemo, useState } from 'react';
 import { CustomText } from '../components/CustomText';
 import { LanguagePicker, ModeBar, type BarMode } from '../components/ModeBar';
 import { TypingTest } from '../components/TypingTest';
@@ -47,7 +47,6 @@ export function TestPage() {
   );
   const key = `${mode}-${mode2}-${options.language}-${options.difficulty}-${options.punctuation}-${options.numbers}-${customRun}`;
   const meta = useMemo(() => ({ mode, mode2 }), [mode, mode2]);
-  const onComplete = useCallback((r: Parameters<typeof saveResult>[0]) => saveResult(r), []);
 
   return (
     // While a test is shown (not results or the custom-text picker) the page fills down to the footer.
@@ -67,7 +66,7 @@ export function TestPage() {
           source={source}
           sourceKey={key}
           meta={meta}
-          onComplete={onComplete}
+          onComplete={saveResult}
           wide
           toolbar={<LanguagePicker language={settings.language} />}
           resultOverlay={

@@ -14,9 +14,8 @@ export function calcAccuracy(correctKeystrokes: number, keystrokes: number): num
   return round2((correctKeystrokes / keystrokes) * 100);
 }
 
-function mean(xs: number[]) {
-  return xs.reduce((a, b) => a + b, 0) / xs.length;
-}
+/** Average; 0 for an empty list. */
+export const mean = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0);
 
 function stdDev(xs: number[]) {
   const m = mean(xs);
@@ -33,7 +32,7 @@ export function calcConsistency(perSecondRaw: number[]): number {
   return round2(Math.max(0, Math.min(100, k * 100)));
 }
 
-export interface CharBreakdown extends CharCounts {
+interface CharBreakdown extends CharCounts {
   /** characters that count toward WPM: chars of correct words + their trailing spaces */
   wpmChars: number;
   /** every typed character including spaces and errors */

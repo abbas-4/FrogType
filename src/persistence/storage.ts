@@ -4,6 +4,31 @@ export const SETTINGS_KEY = 'frogtype:settings';
 /** Guest (signed-out) progress. Signed-in users each get their own key, see progressKey(). */
 export const PROGRESS_KEY = 'frogtype:progress';
 
+/** localStorage that never throws: blocked storage (private mode) reads as empty and ignores writes. */
+export const safeLocal = {
+  get(key: string): string | null {
+    try {
+      return localStorage.getItem(key);
+    } catch {
+      return null;
+    }
+  },
+  set(key: string, value: string): void {
+    try {
+      localStorage.setItem(key, value);
+    } catch {
+      /* the value is simply not remembered */
+    }
+  },
+  remove(key: string): void {
+    try {
+      localStorage.removeItem(key);
+    } catch {
+      /* nothing was stored */
+    }
+  },
+};
+
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** FT-03: one storage namespace per account so a shared browser never mixes users' progress or upload queues. */
@@ -242,13 +267,7 @@ function read(key: string): unknown {
 export const loadSettings = () => sanitizeSettings(read(SETTINGS_KEY));
 export const loadProgress = (owner: string | null = null) => sanitizeProgress(read(progressKey(owner)));
 
-export function saveSettings(s: Settings): void {
-  try {
-    localStorage.setItem(SETTINGS_KEY, JSON.stringify(s));
-  } catch {
-    /* storage unavailable (private mode); settings stay in memory */
-  }
-}
+export const saveSettings = (s: Settings) => safeLocal.set(SETTINGS_KEY, JSON.stringify(s));
 
 /** On quota errors, drop per-second samples from the oldest half of history and retry once instead of losing the save. */
 export function saveProgress(p: Progress, owner: string | null = null): Progress {
@@ -258,24 +277,11 @@ export function saveProgress(p: Progress, owner: string | null = null): Progress
     return p;
   } catch {
     const half = Math.floor(p.history.length / 2);
-    const slim: Progress = {
-      ...p,
-      history: p.history.map((t, i) => (i < half ? { ...t, samples: [] } : t)),
-    };
-    try {
-      localStorage.setItem(key, JSON.stringify(slim));
-    } catch {
-      /* still failing: keep in memory for this session */
-    }
+    const slim: Progress = { ...p, history: p.history.map((t, i) => (i < half ? { ...t, samples: [] } : t)) };
+    safeLocal.set(key, JSON.stringify(slim)); // still failing: keep in memory for this session
     return slim;
   }
 }
 
 /** Removes an account's local copy (signing out of a tab-only session, and account deletion). */
-export function removeProgress(owner: string): void {
-  try {
-    localStorage.removeItem(progressKey(owner));
-  } catch {
-    /* ignore */
-  }
-}
+export const removeProgress = (owner: string) => safeLocal.remove(progressKey(owner));

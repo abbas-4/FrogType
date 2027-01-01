@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type MouseEvent } from 'react';
 import { updateSettings, useSettings } from '../state/store';
+import type { Settings } from '../types';
 import { describeTarget, FINGERS, handOf, keyByCode, keyForChar, ROWS, type Finger, type KeyDef, type KeyTarget } from '../domain/keyboard';
 
 interface Props {
@@ -23,26 +24,22 @@ export function LessonKeyboard({ target }: { target: KeyTarget | null }) {
   const { keyboard, fingerGuide } = useSettings();
   // Buttons keep focus on the typing input, so a click never interrupts the lesson.
   const keep = (e: MouseEvent) => e.preventDefault();
-  const btn = (on: boolean) => `rounded-md px-2 py-1 transition-colors ${on ? 'text-brand' : 'text-sub hover:text-text'}`;
+  const option = (label: string, patch: Partial<Settings>, on?: boolean) => (
+    <button type="button" onMouseDown={keep} aria-pressed={on} onClick={() => updateSettings(patch)} className={`rounded-md px-2 py-1 transition-colors ${on ? 'text-brand' : 'text-sub hover:text-text'}`}>
+      {label}
+    </button>
+  );
   return (
     <div className="mt-6">
       {keyboard !== 'off' && <OnScreenKeyboard target={target} compact={keyboard === 'compact'} fingers={fingerGuide} />}
       <div className="focus-hide mt-2 flex flex-wrap items-center justify-center gap-x-1 text-xs" aria-label="Keyboard options" role="group">
         {keyboard === 'off' ? (
-          <button type="button" onMouseDown={keep} onClick={() => updateSettings({ keyboard: 'full' })} className={btn(false)}>
-            Show keyboard
-          </button>
+          option('Show keyboard', { keyboard: 'full' })
         ) : (
           <>
-            <button type="button" onMouseDown={keep} aria-pressed={keyboard === 'compact'} onClick={() => updateSettings({ keyboard: keyboard === 'compact' ? 'full' : 'compact' })} className={btn(keyboard === 'compact')}>
-              Compact
-            </button>
-            <button type="button" onMouseDown={keep} aria-pressed={fingerGuide} onClick={() => updateSettings({ fingerGuide: !fingerGuide })} className={btn(fingerGuide)}>
-              Finger guide
-            </button>
-            <button type="button" onMouseDown={keep} onClick={() => updateSettings({ keyboard: 'off' })} className={btn(false)}>
-              Hide keyboard
-            </button>
+            {option('Compact', { keyboard: keyboard === 'compact' ? 'full' : 'compact' }, keyboard === 'compact')}
+            {option('Finger guide', { fingerGuide: !fingerGuide }, fingerGuide)}
+            {option('Hide keyboard', { keyboard: 'off' })}
           </>
         )}
       </div>
